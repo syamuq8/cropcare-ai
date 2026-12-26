@@ -6,11 +6,6 @@ import argparse
 from datetime import datetime, timezone
 
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support, accuracy_score
 
 from config import Config
 from disease_detection.dataset_setup import inspect_dataset_directories
@@ -86,6 +81,10 @@ def build_mobilenetv2_model(num_classes, input_shape=(224, 224, 3), learning_rat
 
 def _plot_training_curves(history_dict, output_path):
     """Save accuracy and loss plots from real Keras training history."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     epochs = range(1, len(history_dict["accuracy"]) + 1)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
 
@@ -112,6 +111,11 @@ def _plot_training_curves(history_dict, output_path):
 
 def _plot_confusion_matrix(cm, class_names, output_path):
     """Save confusion matrix heatmap computed on the test split."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
     fig_size = max(7, min(18, len(class_names) * 0.75))
     fig, ax = plt.subplots(figsize=(fig_size, fig_size * 0.85))
     short_labels = [c.replace("___", "\n") for c in class_names]
@@ -144,6 +148,7 @@ def train_and_evaluate(epochs=15, fine_tune_epochs=5, batch_size=32, learning_ra
 
     import tensorflow as tf
     from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint, ReduceLROnPlateau
+    from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support, accuracy_score
 
     img_size = Config.MODEL_INPUT_SIZE
     train_ds = tf.keras.utils.image_dataset_from_directory(
