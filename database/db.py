@@ -1,11 +1,196 @@
-"""SQLite database initialization, connection handling, and verified agricultural seed data."""
+"""Database initialization, SQLite/Neon Postgres dual backend, and verified agricultural seed data."""
 
+import datetime as _dt
+import decimal as _dec
 import os
+import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from werkzeug.security import generate_password_hash
 
 from config import Config
+
+
+PG_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('admin', 'shop_owner', 'farmer')),
+    phone TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS shop_owners (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    shop_name TEXT NOT NULL,
+    license_number TEXT,
+    address TEXT,
+    district TEXT,
+    state TEXT,
+    gst_number TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS farmers (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+    registered_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    farmer_name TEXT NOT NULL,
+    mobile_number TEXT NOT NULL,
+    village TEXT NOT NULL,
+    district TEXT NOT NULL,
+    state TEXT NOT NULL,
+    crop TEXT NOT NULL,
+    land_area DOUBLE PRECISION NOT NULL CHECK(land_area > 0),
+    land_unit TEXT NOT NULL DEFAULT 'Acres',
+    soil_type TEXT NOT NULL,
+    crop_growth_stage TEXT NOT NULL,
+    soil_n DOUBLE PRECISION,
+    soil_p DOUBLE PRECISION,
+    soil_k DOUBLE PRECISION,
+    soil_ph DOUBLE PRECISION,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS crops (
+    id SERIAL PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    scientific_name TEXT,
+    typical_stages TEXT NOT NULL,
+    description TEXT,
+    is_supported INTEGER NOT NULL DEFAULT 1 CHECK(is_supported IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS diseases (
+    id SERIAL PRIMARY KEY,
+    crop_id INTEGER NOT NULL REFERENCES crops(id) ON DELETE CASCADE,
+    class_key TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    pathogen_type TEXT NOT NULL,
+    symptoms TEXT,
+    prevention_guidance TEXT,
+    is_healthy INTEGER NOT NULL DEFAULT 0 CHECK(is_healthy IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS fertilizers (
+    id SERIAL PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    category TEXT NOT NULL,
+    npk_ratio TEXT NOT NULL,
+    nutrients TEXT NOT NULL,
+    formulation TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT 'kg',
+    unit_price DOUBLE PRECISION NOT NULL CHECK(unit_price >= 0),
+    description TEXT,
+    application_notes TEXT,
+    safety_precautions TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS recommendations (
+    id SERIAL PRIMARY KEY,
+    crop_id INTEGER REFERENCES crops(id) ON DELETE CASCADE,
+    disease_id INTEGER REFERENCES diseases(id) ON DELETE CASCADE,
+    severity_category TEXT NOT NULL CHECK(severity_category IN ('R1', 'R2', 'R3', 'R4', 'ALL')),
+    fertilizer_id INTEGER REFERENCES fertilizers(id) ON DELETE SET NULL,
+    nutrient_rationale TEXT NOT NULL,
+    application_guidance TEXT NOT NULL,
+    recommended_quantity_note TEXT NOT NULL,
+    disease_management_advice TEXT NOT NULL,
+    safety_precautions TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS disease_analysis (
+    id SERIAL PRIMARY KEY,
+    analysis_code TEXT UNIQUE NOT NULL,
+    farmer_id INTEGER NOT NULL REFERENCES farmers(id) ON DELETE CASCADE,
+    analyzed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    selected_crop TEXT NOT NULL,
+    predicted_crop TEXT,
+    predicted_disease TEXT,
+    predicted_class_key TEXT,
+    is_healthy INTEGER,
+    model_status TEXT NOT NULL CHECK(model_status IN ('trained', 'untrained')),
+    prediction_status TEXT NOT NULL CHECK(prediction_status IN ('completed', 'model_untrained')),
+    confidence_score DOUBLE PRECISION,
+    top_predictions_json TEXT,
+    total_leaf_area_px INTEGER NOT NULL CHECK(total_leaf_area_px >= 0),
+    infected_leaf_area_px INTEGER NOT NULL CHECK(infected_leaf_area_px >= 0),
+    healthy_leaf_area_px INTEGER NOT NULL CHECK(healthy_leaf_area_px >= 0),
+    severity_percentage DOUBLE PRECISION NOT NULL CHECK(severity_percentage >= 0 AND severity_percentage <= 100),
+    severity_category TEXT NOT NULL CHECK(severity_category IN ('R1', 'R2', 'R3', 'R4')),
+    severity_label TEXT NOT NULL,
+    original_image_path TEXT NOT NULL,
+    preprocessed_image_path TEXT NOT NULL,
+    grayscale_image_path TEXT,
+    segmented_leaf_path TEXT NOT NULL,
+    highlighted_disease_path TEXT NOT NULL,
+    recommendation_json TEXT NOT NULL,
+    pdf_report_path TEXT,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+    id SERIAL PRIMARY KEY,
+    shop_owner_id INTEGER NOT NULL REFERENCES shop_owners(id) ON DELETE CASCADE,
+    fertilizer_id INTEGER NOT NULL REFERENCES fertilizers(id) ON DELETE CASCADE,
+    stock_quantity DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK(stock_quantity >= 0),
+    reorder_level DOUBLE PRECISION NOT NULL DEFAULT 10 CHECK(reorder_level >= 0),
+    selling_price DOUBLE PRECISION NOT NULL CHECK(selling_price >= 0),
+    batch_number TEXT,
+    expiry_date TEXT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (shop_owner_id, fertilizer_id)
+);
+
+CREATE TABLE IF NOT EXISTS sales (
+    id SERIAL PRIMARY KEY,
+    bill_number TEXT UNIQUE NOT NULL,
+    shop_owner_id INTEGER NOT NULL REFERENCES shop_owners(id) ON DELETE CASCADE,
+    farmer_id INTEGER NOT NULL REFERENCES farmers(id) ON DELETE RESTRICT,
+    analysis_id INTEGER REFERENCES disease_analysis(id) ON DELETE SET NULL,
+    subtotal DOUBLE PRECISION NOT NULL CHECK(subtotal >= 0),
+    discount DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK(discount >= 0),
+    tax_amount DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK(tax_amount >= 0),
+    total_amount DOUBLE PRECISION NOT NULL CHECK(total_amount >= 0),
+    payment_method TEXT NOT NULL DEFAULT 'Cash',
+    payment_status TEXT NOT NULL DEFAULT 'Paid',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+    id SERIAL PRIMARY KEY,
+    sale_id INTEGER REFERENCES sales(id) ON DELETE CASCADE,
+    inventory_id INTEGER REFERENCES inventory(id) ON DELETE SET NULL,
+    fertilizer_id INTEGER NOT NULL REFERENCES fertilizers(id) ON DELETE RESTRICT,
+    quantity DOUBLE PRECISION NOT NULL CHECK(quantity > 0),
+    unit_price DOUBLE PRECISION NOT NULL CHECK(unit_price >= 0),
+    line_total DOUBLE PRECISION NOT NULL CHECK(line_total >= 0),
+    transaction_type TEXT NOT NULL DEFAULT 'SALE' CHECK(transaction_type IN ('SALE', 'RESTOCK', 'ADJUSTMENT')),
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
+CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
+CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
+CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
+CREATE INDEX IF NOT EXISTS idx_sales_shop ON sales(shop_owner_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_shop ON inventory(shop_owner_id);
+"""
 
 
 SCHEMA_SQL = """
@@ -208,11 +393,194 @@ CREATE INDEX IF NOT EXISTS idx_inventory_shop ON inventory(shop_owner_id);
 """
 
 
+def _normalize_pg_value(val):
+    """Normalize Postgres datetime and Decimal objects to JSON-safe Python primitives."""
+    if isinstance(val, _dt.datetime):
+        return val.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(val, _dt.date):
+        return val.isoformat()
+    if isinstance(val, _dec.Decimal):
+        return float(val)
+    return val
+
+
+class CompatRow(dict):
+    """Row dictionary supporting both column-name lookup and integer-index lookup."""
+
+    def __init__(self, raw_dict):
+        cleaned = {k: _normalize_pg_value(v) for k, v in raw_dict.items()}
+        super().__init__(cleaned)
+        self._ordered = list(cleaned.values())
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._ordered[key]
+        return super().__getitem__(key)
+
+
+def _translate_sql_for_pg(sql):
+    """Convert SQLite-flavored SQL (?, LIKE, INSERT OR IGNORE) into PostgreSQL syntax."""
+    out = []
+    in_single = False
+    i = 0
+    while i < len(sql):
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_single and i + 1 < len(sql) and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == "?" and not in_single:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+
+    translated = "".join(out)
+    # Case-insensitive LIKE parity with SQLite
+    translated = re.sub(r"\bLIKE\b", "ILIKE", translated, flags=re.IGNORECASE)
+
+    # INSERT OR IGNORE -> INSERT ... ON CONFLICT DO NOTHING
+    had_ignore = False
+    if re.search(r"INSERT\s+OR\s+IGNORE\s+INTO", translated, flags=re.IGNORECASE):
+        had_ignore = True
+        translated = re.sub(
+            r"INSERT\s+OR\s+IGNORE\s+INTO",
+            "INSERT INTO",
+            translated,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        if "ON CONFLICT" not in translated.upper():
+            translated = translated.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+
+    is_insert = bool(re.match(r"^\s*INSERT\s+INTO\b", translated, flags=re.IGNORECASE))
+    wants_returning = is_insert and not had_ignore and "RETURNING" not in translated.upper()
+    if wants_returning:
+        translated = translated.rstrip().rstrip(";") + " RETURNING id"
+
+    return translated, wants_returning
+
+
+class PgCompatCursor:
+    """Cursor adapter providing sqlite3-compatible lastrowid, fetchone, and fetchall."""
+
+    def __init__(self, raw_cursor):
+        self._cur = raw_cursor
+        self.lastrowid = None
+
+    def execute(self, sql, params=None):
+        pg_sql, wants_returning = _translate_sql_for_pg(sql)
+        self._cur.execute(pg_sql, tuple(params) if params is not None else None)
+        if wants_returning:
+            row = self._cur.fetchone()
+            self.lastrowid = row["id"] if row else None
+        return self
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        return CompatRow(row) if row is not None else None
+
+    def fetchall(self):
+        return [CompatRow(r) for r in self._cur.fetchall()]
+
+
+class PgCompatConnection:
+    """Connection adapter exposing sqlite3-like .execute, .executemany, and .executescript."""
+
+    def __init__(self, raw_conn, pool=None):
+        self._conn = raw_conn
+        self._pool = pool
+        self._broken = False
+
+    def execute(self, sql, params=None):
+        from psycopg2.extras import RealDictCursor
+
+        cur = PgCompatCursor(self._conn.cursor(cursor_factory=RealDictCursor))
+        return cur.execute(sql, params)
+
+    def executemany(self, sql, seq_of_params):
+        for params in seq_of_params:
+            self.execute(sql, params)
+
+    def executescript(self, sql_script):
+        with self._conn.cursor() as cur:
+            for stmt in sql_script.split(";"):
+                clean = stmt.strip()
+                if clean:
+                    cur.execute(clean)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        try:
+            self._conn.rollback()
+        except Exception:
+            self._broken = True
+
+    def close(self):
+        if self._pool is not None:
+            is_dead = self._broken or getattr(self._conn, "closed", 1) != 0
+            try:
+                self._pool.putconn(self._conn, close=is_dead)
+            except Exception:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+        else:
+            self._conn.close()
+
+
+_PG_POOLS = {}
+_PG_POOL_LOCK = threading.Lock()
+
+
+def _get_pg_pool(dsn):
+    with _PG_POOL_LOCK:
+        pool = _PG_POOLS.get(dsn)
+        if pool is None:
+            from psycopg2.pool import ThreadedConnectionPool
+
+            pool = ThreadedConnectionPool(minconn=1, maxconn=8, dsn=dsn, connect_timeout=15)
+            _PG_POOLS[dsn] = pool
+        return pool
+
+
+def is_postgres_target(db_path=None):
+    """Determine whether the target database is a PostgreSQL connection URL."""
+    target = db_path if db_path is not None else Config.DATABASE_PATH
+    return bool(target and str(target).startswith(("postgres://", "postgresql://")))
+
+
 def get_connection(db_path=None):
-    """Create and return a configured SQLite connection with foreign keys enabled."""
-    target_path = db_path or Config.DATABASE_PATH
-    os.makedirs(os.path.dirname(target_path), exist_ok=True)
-    conn = sqlite3.connect(target_path, timeout=30.0, detect_types=sqlite3.PARSE_DECLTYPES)
+    """Create and return a configured database connection (pooled Neon Postgres or SQLite)."""
+    target = db_path if db_path is not None else Config.DATABASE_PATH
+    if is_postgres_target(target):
+        import psycopg2
+
+        pool = _get_pg_pool(target)
+        raw_conn = pool.getconn()
+        # Verify pooled connection is alive in case Neon suspended an idle socket
+        try:
+            if getattr(raw_conn, "closed", 1) != 0:
+                raise psycopg2.InterfaceError("Closed pooled connection")
+            with raw_conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            raw_conn.commit()
+        except Exception:
+            try:
+                pool.putconn(raw_conn, close=True)
+            except Exception:
+                pass
+            raw_conn = pool.getconn()
+        return PgCompatConnection(raw_conn, pool=pool)
+
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    conn = sqlite3.connect(target, timeout=30.0, detect_types=sqlite3.PARSE_DECLTYPES)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -220,7 +588,7 @@ def get_connection(db_path=None):
 
 @contextmanager
 def db_session(db_path=None):
-    """Context manager handling SQLite transactions safely."""
+    """Context manager handling SQLite or PostgreSQL transactions safely."""
     conn = get_connection(db_path)
     try:
         yield conn
@@ -234,8 +602,15 @@ def db_session(db_path=None):
 
 def _seed_initial_data(conn):
     """Populate default users, crops, diseases, fertilizers, verified recommendations, and shop stock."""
-    # 1. Seed default accounts if no users exist
+    # Fast-path exit on already-initialized databases (saves ~40 round-trips per serverless cold start)
     user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    if user_count > 0:
+        crop_count = conn.execute("SELECT COUNT(*) FROM crops").fetchone()[0]
+        fert_count = conn.execute("SELECT COUNT(*) FROM fertilizers").fetchone()[0]
+        if crop_count >= 4 and fert_count >= 10:
+            return
+
+    # 1. Seed default accounts if no users exist
     if user_count == 0:
         users_seed = [
             (
@@ -811,9 +1186,22 @@ def _seed_initial_data(conn):
                 )
 
 
+_INITIALIZED_POSTGRES_TARGETS = set()
+
+
 def init_db(db_path=None):
-    """Initialize SQLite schema and seed default records idempotently."""
-    target_path = db_path or Config.DATABASE_PATH
+    """Initialize SQLite or PostgreSQL schema and seed default records idempotently."""
+    target_path = db_path if db_path is not None else Config.DATABASE_PATH
+    if is_postgres_target(target_path):
+        if target_path in _INITIALIZED_POSTGRES_TARGETS:
+            return target_path
+        with db_session(target_path) as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(982451)")
+            conn.executescript(PG_SCHEMA_SQL)
+            _seed_initial_data(conn)
+        _INITIALIZED_POSTGRES_TARGETS.add(target_path)
+        return target_path
+
     with db_session(target_path) as conn:
         conn.executescript(SCHEMA_SQL)
         _seed_initial_data(conn)

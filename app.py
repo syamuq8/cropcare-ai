@@ -1,8 +1,10 @@
 """Main Flask web application for AI-Based Plant Disease Detection, Severity Analysis & Fertilizer Recommendation."""
 
+import io
 import os
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import wraps
 
@@ -10,6 +12,7 @@ from flask import (
     Flask,
     abort,
     flash,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -22,7 +25,8 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 from config import Config
-from database.db import init_db
+from database.db import init_db, is_postgres_target
+from storage.blob_storage import fetch_blob_bytes, is_blob_configured, is_remote_url, upload_file_to_blob
 from database.models import (
     authenticate_user,
     create_crop,
@@ -98,7 +102,7 @@ def create_app(test_config=None):
 
     @app.before_request
     def ensure_runtime_ready():
-        """Ensure writable dirs & SQLite DB stay initialized across ephemeral serverless instances."""
+        """Ensure writable dirs & database stay initialized across serverless instances."""
         db_path = app.config.get("DATABASE_PATH")
         for d in (
             app.config.get("UPLOAD_FOLDER"),
@@ -108,17 +112,22 @@ def create_app(test_config=None):
         ):
             if d:
                 os.makedirs(d, exist_ok=True)
-        if db_path and not os.path.isfile(db_path):
-            init_db(db_path)
+        if db_path:
+            if is_postgres_target(db_path):
+                init_db(db_path)
+            elif not os.path.isfile(db_path):
+                init_db(db_path)
 
     # ------------------------------------------------------------------
     # Helpers & Context Processors
     # ------------------------------------------------------------------
 
     def to_media_url(abs_path):
-        """Convert an absolute path inside uploads/ or models/ into a safe Flask media URL."""
+        """Convert an absolute local path or cloud Blob URL into an accessible URL."""
         if not abs_path:
             return None
+        if is_remote_url(abs_path):
+            return abs_path
         abs_norm = os.path.abspath(abs_path)
         upload_root = os.path.abspath(app.config["UPLOAD_FOLDER"])
         model_root = os.path.abspath(app.config["MODEL_DIR"])
@@ -130,13 +139,20 @@ def create_app(test_config=None):
             return url_for("serve_media", category="models", subpath=rel)
         return None
 
-    @app.context_processor
-    def inject_global_context():
+    def _get_current_user():
+        if hasattr(g, "_cached_user"):
+            return g._cached_user
         user = None
         if session.get("user_id"):
             user = get_user_by_id(session["user_id"], db_path=app.config.get("DATABASE_PATH"))
             if not user:
                 session.clear()
+        g._cached_user = user
+        return user
+
+    @app.context_processor
+    def inject_global_context():
+        user = _get_current_user()
         return {
             "current_user": user,
             "model_status": get_model_status(),
@@ -153,9 +169,8 @@ def create_app(test_config=None):
             if not session.get("user_id"):
                 flash("Please sign in to access this page.", "warning")
                 return redirect(url_for("login", next=request.path))
-            user = get_user_by_id(session["user_id"], db_path=app.config.get("DATABASE_PATH"))
+            user = _get_current_user()
             if not user:
-                session.clear()
                 flash("Session expired or server instance reset. Please sign in again.", "warning")
                 return redirect(url_for("login"))
             return fn(*args, **kwargs)
@@ -616,7 +631,23 @@ def create_app(test_config=None):
                 db_path=db_path,
             )
 
-            # Module 12: Persist analysis in SQLite
+            # Upload images in parallel to permanent Vercel Blob storage when configured
+            upload_jobs = [
+                (original_path, f"analyses/{analysis_code}/{os.path.basename(original_path)}"),
+                (prep_res["preprocessed_image_path"], f"analyses/{analysis_code}/{os.path.basename(prep_res['preprocessed_image_path'])}"),
+                (prep_res["grayscale_image_path"], f"analyses/{analysis_code}/{os.path.basename(prep_res['grayscale_image_path'])}"),
+                (sev_res["segmented_leaf_path"], f"analyses/{analysis_code}/{os.path.basename(sev_res['segmented_leaf_path'])}"),
+                (sev_res["highlighted_disease_path"], f"analyses/{analysis_code}/{os.path.basename(sev_res['highlighted_disease_path'])}"),
+            ]
+            if is_blob_configured():
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    stored_urls = list(pool.map(lambda job: upload_file_to_blob(job[0], job[1]), upload_jobs))
+            else:
+                stored_urls = [job[0] for job in upload_jobs]
+
+            stored_original, stored_preprocessed, stored_grayscale, stored_segmented, stored_highlighted = stored_urls
+
+            # Module 12: Persist analysis in database (Neon Postgres on Vercel / SQLite locally)
             analysis_record = {
                 "analysis_code": analysis_code,
                 "farmer_id": farmer["id"],
@@ -636,20 +667,25 @@ def create_app(test_config=None):
                 "severity_percentage": sev_res["severity_percentage"],
                 "severity_category": sev_res["severity_category"],
                 "severity_label": sev_res["severity_label"],
-                "original_image_path": original_path,
-                "preprocessed_image_path": prep_res["preprocessed_image_path"],
-                "grayscale_image_path": prep_res["grayscale_image_path"],
-                "segmented_leaf_path": sev_res["segmented_leaf_path"],
-                "highlighted_disease_path": sev_res["highlighted_disease_path"],
+                "original_image_path": stored_original,
+                "preprocessed_image_path": stored_preprocessed,
+                "grayscale_image_path": stored_grayscale,
+                "segmented_leaf_path": stored_segmented,
+                "highlighted_disease_path": stored_highlighted,
                 "recommendation": recommendation,
                 "notes": notes,
             }
             analysis_id = save_disease_analysis(analysis_record, db_path=db_path)
 
-            # Module 10: Generate PDF Report automatically
+            # Module 10: Generate PDF Report using local scratch images, then upload PDF to Blob if configured
             saved_full = get_analysis_by_id(analysis_id, db_path=db_path)
-            pdf_path = generate_analysis_pdf(saved_full, output_dir=app.config["REPORT_FOLDER"])
-            update_analysis_pdf_path(analysis_id, pdf_path, db_path=db_path)
+            saved_full_local = dict(saved_full)
+            saved_full_local["original_image_path"] = original_path
+            saved_full_local["segmented_leaf_path"] = sev_res["segmented_leaf_path"]
+            saved_full_local["highlighted_disease_path"] = sev_res["highlighted_disease_path"]
+            pdf_local_path = generate_analysis_pdf(saved_full_local, output_dir=app.config["REPORT_FOLDER"])
+            stored_pdf_path = upload_file_to_blob(pdf_local_path, f"reports/{os.path.basename(pdf_local_path)}", content_type="application/pdf")
+            update_analysis_pdf_path(analysis_id, stored_pdf_path, db_path=db_path)
 
             flash(
                 f"Analysis {analysis_code} completed: {sev_res['severity_category']} ({sev_res['severity_percentage']}% infected area).",
@@ -699,9 +735,30 @@ def create_app(test_config=None):
             if farmer and analysis["farmer_id"] != farmer["id"]:
                 abort(403)
         pdf_path = analysis.get("pdf_report_path")
+        if pdf_path and is_remote_url(pdf_path):
+            try:
+                pdf_bytes = fetch_blob_bytes(pdf_path)
+                return send_file(
+                    io.BytesIO(pdf_bytes),
+                    mimetype="application/pdf",
+                    as_attachment=True,
+                    download_name=f"{analysis['analysis_code']}_Report.pdf",
+                )
+            except Exception:
+                pdf_path = None
+
         if not pdf_path or not os.path.isfile(pdf_path):
-            pdf_path = generate_analysis_pdf(analysis, output_dir=app.config["REPORT_FOLDER"])
+            pdf_local = generate_analysis_pdf(analysis, output_dir=app.config["REPORT_FOLDER"])
+            pdf_path = upload_file_to_blob(pdf_local, f"reports/{os.path.basename(pdf_local)}", content_type="application/pdf")
             update_analysis_pdf_path(analysis_id, pdf_path, db_path=db_path)
+            if is_remote_url(pdf_path):
+                pdf_bytes = fetch_blob_bytes(pdf_path)
+                return send_file(
+                    io.BytesIO(pdf_bytes),
+                    mimetype="application/pdf",
+                    as_attachment=True,
+                    download_name=f"{analysis['analysis_code']}_Report.pdf",
+                )
         return send_file(
             pdf_path,
             mimetype="application/pdf",
@@ -892,6 +949,8 @@ def create_app(test_config=None):
             {
                 "status": "ok",
                 "vercel": Config.IS_VERCEL,
+                "database_backend": "postgres" if is_postgres_target(app.config.get("DATABASE_PATH")) else "sqlite",
+                "blob_storage": is_blob_configured(),
                 "model_status": get_model_status()["status"],
             }
         )

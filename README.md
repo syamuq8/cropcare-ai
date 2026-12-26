@@ -170,8 +170,8 @@ This repository includes production Vercel serverless configuration:
 - `.vercelignore` (excludes local `venv/`, datasets, `.db`, and runtime uploads)
 
 ### Notes for Vercel Serverless Execution
-- When running on Vercel (`VERCEL=1`), writable runtime paths (SQLite DB, uploads, processed/segmented images, and PDF reports) automatically switch to `/tmp/cropcare_runtime` and re-initialize automatically on cold starts.
-- Because serverless `/tmp` storage is ephemeral across cold starts and scaling instances, attach persistent storage (such as Neon Postgres and Vercel Blob) if long-term multi-instance cloud persistence is required beyond demonstration use.
+- **Permanent Database (Neon Postgres)**: When `DATABASE_URL` or `POSTGRES_URL` is configured (auto-provisioned via Neon Postgres `cropcare-db` on Vercel), all 11 relational tables, users, farmers, analyses, shop inventory, sales, and transactions persist permanently in PostgreSQL. Locally (without `DATABASE_URL`), the application continues using SQLite at `database/plant_disease.db`.
+- **Permanent Media & PDF Storage (Vercel Blob)**: When `BLOB_READ_WRITE_TOKEN` is configured (auto-provisioned via Vercel Blob `cropcare-media`), uploaded leaf images, OpenCV segmented/highlighted visuals, and generated PDF reports are persisted in Vercel Blob instead of ephemeral `/tmp`.
 - **GitHub Repository**: https://github.com/syamuq8/cropcare-ai
 - **Live Production URL**: https://cropcare-ai-syam-a366.vercel.app (auto-deploys from `main`)
 

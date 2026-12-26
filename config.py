@@ -6,6 +6,13 @@ from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+DATABASE_URL = (
+    os.environ.get("POSTGRES_URL")
+    or os.environ.get("DATABASE_URL")
+    or os.environ.get("DATABASE_URL_UNPOOLED")
+    or ""
+).strip()
+IS_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 RUNTIME_BASE_DIR = (
     os.environ.get("AGRI_RUNTIME_DIR", "/tmp/cropcare_runtime")
     if IS_VERCEL
@@ -17,14 +24,16 @@ class Config:
     """Central configuration object for Flask, database, ML models, and file paths."""
 
     IS_VERCEL = IS_VERCEL
+    IS_POSTGRES = IS_POSTGRES
+    DATABASE_URL = DATABASE_URL
     SECRET_KEY = os.environ.get("AGRI_SECRET_KEY", "agri-plant-disease-btech-2026-secret-key-change-in-prod")
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
 
-    # Database (uses writable /tmp runtime directory on Vercel serverless)
+    # Database (Neon Postgres when DATABASE_URL/POSTGRES_URL is set, otherwise SQLite)
     DATABASE_DIR = os.path.join(RUNTIME_BASE_DIR, "database")
-    DATABASE_PATH = os.path.join(DATABASE_DIR, "plant_disease.db")
+    DATABASE_PATH = DATABASE_URL if IS_POSTGRES else os.path.join(DATABASE_DIR, "plant_disease.db")
 
     # File upload and generated artifacts
     UPLOAD_FOLDER = os.path.join(RUNTIME_BASE_DIR, "uploads")
@@ -61,12 +70,13 @@ class Config:
     def ensure_directories():
         """Create required writable runtime directories if they do not exist."""
         writable_dirs = [
-            Config.DATABASE_DIR,
             Config.UPLOAD_FOLDER,
             Config.PROCESSED_FOLDER,
             Config.SEGMENTATION_FOLDER,
             Config.REPORT_FOLDER,
         ]
+        if not Config.IS_POSTGRES:
+            writable_dirs.append(Config.DATABASE_DIR)
         if not Config.IS_VERCEL:
             writable_dirs.extend([
                 Config.TRAIN_DIR,

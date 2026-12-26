@@ -980,17 +980,22 @@ def get_dashboard_analytics(db_path=None):
             ).fetchall()
         ]
 
+        crop_wise_rows = conn.execute(
+            """
+            SELECT selected_crop AS crop, COUNT(*) AS count,
+                   AVG(severity_percentage) AS avg_severity
+            FROM disease_analysis
+            GROUP BY selected_crop
+            ORDER BY count DESC
+            """
+        ).fetchall()
         crop_wise_analysis = [
-            dict(r)
-            for r in conn.execute(
-                """
-                SELECT selected_crop AS crop, COUNT(*) AS count,
-                       ROUND(AVG(severity_percentage), 2) AS avg_severity
-                FROM disease_analysis
-                GROUP BY selected_crop
-                ORDER BY count DESC
-                """
-            ).fetchall()
+            {
+                "crop": r["crop"],
+                "count": r["count"],
+                "avg_severity": round(float(r["avg_severity"] or 0), 2),
+            }
+            for r in crop_wise_rows
         ]
 
         severity_distribution = [

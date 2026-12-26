@@ -16,6 +16,7 @@ from reportlab.platypus import (
 )
 
 from config import Config
+from storage.blob_storage import ensure_local_copy
 
 
 DARK_GREEN = colors.HexColor("#1B5E20")
@@ -29,10 +30,11 @@ DANGER_BG = colors.HexColor("#FEE2E2")
 
 
 def _safe_image(path, width=2.2 * inch, height=1.75 * inch):
-    """Return a ReportLab Image flowable if the path exists, else a fallback Paragraph."""
-    if path and os.path.isfile(path):
+    """Return a ReportLab Image flowable if the path or cloud URL is readable, else a fallback Paragraph."""
+    local_path = ensure_local_copy(path, temp_dir=Config.UPLOAD_FOLDER)
+    if local_path and os.path.isfile(local_path):
         try:
-            return RLImage(path, width=width, height=height, kind="proportional")
+            return RLImage(local_path, width=width, height=height, kind="proportional")
         except Exception:
             pass
     styles = getSampleStyleSheet()
