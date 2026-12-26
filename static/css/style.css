@@ -340,13 +340,68 @@ body {
   font-size: 0.9rem;
 }
 
+/* Never apply transform inside animation fill-mode because transforms trap Bootstrap modals behind backdrops */
 .fade-in-up {
-  animation: fadeInUp 0.35s ease both;
+  animation: fadeInUp 0.25s ease-out;
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Admin & Dashboard Alignment Polish */
+.chart-box {
+  position: relative;
+  height: 235px;
+  width: 100%;
+}
+
+.admin-tabs .nav-link {
+  color: var(--agri-dark);
+  background: var(--agri-mint);
+  border: 1px solid var(--agri-border);
+  font-weight: 600;
+  font-size: 0.86rem;
+  border-radius: 10px;
+  padding: 0.5rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.admin-tabs .nav-link:hover {
+  background: var(--agri-light);
+}
+
+.admin-tabs .nav-link.active {
+  background: linear-gradient(135deg, var(--agri-primary), var(--agri-medium));
+  color: #ffffff;
+  border-color: var(--agri-primary);
+}
+
+.admin-section-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--agri-border);
+}
+
+.modal-header {
+  background: var(--agri-light);
+  border-bottom: 1px solid var(--agri-border);
+}
+
+.modal {
+  z-index: 1065;
+}
+
+.modal-backdrop {
+  z-index: 1055;
 }
 
 /* Mobile Sidebar */

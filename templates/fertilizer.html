@@ -213,36 +213,6 @@
             </div>
           </td>
         </tr>
-
-        <!-- Edit Fertilizer Modal -->
-        <div class="modal fade" id="editFertModal{{ item.fertilizer_id }}" tabindex="-1">
-          <div class="modal-dialog">
-            <div class="modal-content">
-              <form method="POST" action="{{ url_for('fertilizer_update', fertilizer_id=item.fertilizer_id) }}">
-                <div class="modal-header bg-success-subtle">
-                  <h6 class="modal-title fw-bold">Edit Fertilizer — {{ item.name }}</h6>
-                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body row g-2">
-                  <div class="col-12"><label class="small">Name</label><input name="name" class="form-control form-control-sm" value="{{ item.name }}" required></div>
-                  <div class="col-6"><label class="small">Category</label><input name="category" class="form-control form-control-sm" value="{{ item.category }}" required></div>
-                  <div class="col-6"><label class="small">NPK Ratio</label><input name="npk_ratio" class="form-control form-control-sm" value="{{ item.npk_ratio }}" required></div>
-                  <div class="col-12"><label class="small">Nutrients</label><input name="nutrients" class="form-control form-control-sm" value="{{ item.nutrients }}" required></div>
-                  <div class="col-4"><label class="small">Formulation</label><input name="formulation" class="form-control form-control-sm" value="{{ item.formulation }}"></div>
-                  <div class="col-4"><label class="small">Unit</label><input name="unit" class="form-control form-control-sm" value="{{ item.unit }}"></div>
-                  <div class="col-4"><label class="small">Unit Price</label><input type="number" step="0.5" name="unit_price" class="form-control form-control-sm" value="{{ item.unit_price }}" required></div>
-                  <div class="col-6"><label class="small">Stock Qty</label><input type="number" step="0.5" name="stock_quantity" class="form-control form-control-sm" value="{{ item.stock_quantity }}"></div>
-                  <div class="col-6"><label class="small">Selling Price</label><input type="number" step="0.5" name="selling_price" class="form-control form-control-sm" value="{{ item.selling_price }}"></div>
-                  <div class="col-12"><label class="small">Image URL</label><input type="text" name="image_url" class="form-control form-control-sm" value="{{ item.image_url or '' }}"></div>
-                </div>
-                <div class="modal-footer">
-                  <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
-                  <button type="submit" class="btn btn-sm btn-agri">Update</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
         {% endfor %}
       </tbody>
     </table>
@@ -311,4 +281,35 @@
     </table>
   </div>
 </div>
+
+{% for item in inventory %}
+<div class="modal fade" id="editFertModal{{ item.fertilizer_id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('fertilizer_update', fertilizer_id=item.fertilizer_id) }}">
+        <div class="modal-header">
+          <h6 class="modal-title fw-bold text-success-emphasis">Edit Fertilizer — {{ item.name }}</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body row g-2">
+          <div class="col-12"><label class="form-label small fw-semibold">Name</label><input name="name" class="form-control form-control-sm" value="{{ item.name }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Category</label><input name="category" class="form-control form-control-sm" value="{{ item.category }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">NPK Ratio</label><input name="npk_ratio" class="form-control form-control-sm" value="{{ item.npk_ratio }}" required></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Nutrients</label><input name="nutrients" class="form-control form-control-sm" value="{{ item.nutrients }}" required></div>
+          <div class="col-4"><label class="form-label small fw-semibold">Formulation</label><input name="formulation" class="form-control form-control-sm" value="{{ item.formulation }}"></div>
+          <div class="col-4"><label class="form-label small fw-semibold">Unit</label><input name="unit" class="form-control form-control-sm" value="{{ item.unit }}"></div>
+          <div class="col-4"><label class="form-label small fw-semibold">Unit Price (₹)</label><input type="number" step="0.5" name="unit_price" class="form-control form-control-sm" value="{{ item.unit_price }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Stock Qty</label><input type="number" step="0.5" name="stock_quantity" class="form-control form-control-sm" value="{{ item.stock_quantity }}"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Selling Price (₹)</label><input type="number" step="0.5" name="selling_price" class="form-control form-control-sm" value="{{ item.selling_price }}"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Image URL</label><input type="text" name="image_url" class="form-control form-control-sm" value="{{ item.image_url or '' }}"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-sm btn-agri">Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
 {% endblock %}

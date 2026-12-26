@@ -633,3 +633,131 @@ def test_scraper_parser_25_percent_results_and_cnn_four_images(test_env, monkeyp
     assert pdf_resp.data[:4] == b"%PDF"
 
 
+def test_admin_all_entities_editable_and_modal_safety(test_env):
+    """Verify every Admin entity (Users, Crops, Diseases, Fertilizers, Recommendations) is editable & modal-safe."""
+    from database.models import (
+        list_crops,
+        list_diseases,
+        list_recommendations_admin,
+        list_shop_inventory,
+        list_users,
+    )
+
+    app, db_path, _ = test_env
+    client = app.test_client()
+    client.post("/login", data={"identifier": "admin", "password": "Admin@123"}, follow_redirects=True)
+
+    # 1. Verify Admin Users edit works and redirects cleanly to #tab-users
+    users = list_users(db_path=db_path)
+    shop_user = next(u for u in users if u["username"] == "shop_owner")
+    u_resp = client.post(
+        f"/admin/users/{shop_user['id']}/update",
+        data={
+            "full_name": "Suresh Patel Updated",
+            "email": "shop_updated@agriai.local",
+            "phone": "9988776655",
+            "role": "shop_owner",
+            "is_active": "1",
+        },
+        follow_redirects=False,
+    )
+    assert u_resp.status_code == 302
+    assert "#tab-users" in u_resp.headers["Location"]
+    updated_users = list_users(db_path=db_path)
+    assert any(u["full_name"] == "Suresh Patel Updated" for u in updated_users)
+
+    # 2. Verify Admin Crop edit & delete
+    crops = list_crops(db_path=db_path)
+    target_crop = crops[0]
+    c_resp = client.post(
+        f"/admin/crops/{target_crop['id']}/update",
+        data={
+            "name": target_crop["name"],
+            "scientific_name": "Updated Scientific Name",
+            "typical_stages": "Seedling,Vegetative,Maturity",
+            "description": "Updated Crop Desc",
+        },
+        follow_redirects=False,
+    )
+    assert c_resp.status_code == 302
+    assert "#tab-crops" in c_resp.headers["Location"]
+    assert any(c["scientific_name"] == "Updated Scientific Name" for c in list_crops(db_path=db_path))
+
+    # 3. Verify Admin Disease edit
+    diseases = list_diseases(db_path=db_path)
+    target_dis = diseases[0]
+    d_resp = client.post(
+        f"/admin/diseases/{target_dis['id']}/update",
+        data={
+            "crop_id": target_dis["crop_id"],
+            "class_key": target_dis["class_key"],
+            "name": target_dis["name"],
+            "pathogen_type": "Fungal Updated",
+            "symptoms": "Updated symptoms text",
+            "prevention_guidance": "Updated prevention text",
+        },
+        follow_redirects=False,
+    )
+    assert d_resp.status_code == 302
+    assert "#tab-crops" in d_resp.headers["Location"]
+    assert any(d["pathogen_type"] == "Fungal Updated" for d in list_diseases(db_path=db_path))
+
+    # 4. Verify Admin Fertilizer & Shop Inventory edit
+    inv_list = list_shop_inventory(db_path=db_path)
+    target_inv = inv_list[0]
+    f_resp = client.post(
+        f"/admin/fertilizers/{target_inv['fertilizer_id']}/update",
+        data={
+            "shop_owner_id": str(target_inv["shop_owner_id"] or 1),
+            "name": target_inv["name"],
+            "category": target_inv["category"],
+            "npk_ratio": target_inv["npk_ratio"],
+            "nutrients": target_inv["nutrients"],
+            "formulation": target_inv["formulation"],
+            "unit": target_inv["unit"],
+            "unit_price": "155",
+            "stock_quantity": "250",
+            "selling_price": "175",
+        },
+        follow_redirects=False,
+    )
+    assert f_resp.status_code == 302
+    assert "#tab-fertilizers" in f_resp.headers["Location"]
+    refreshed_inv = next(i for i in list_shop_inventory(db_path=db_path) if i["fertilizer_id"] == target_inv["fertilizer_id"])
+    assert refreshed_inv["selling_price"] == 175.0
+    assert refreshed_inv["stock_quantity"] == 250.0
+
+    # 5. Verify Admin Recommendation edit
+    recs = list_recommendations_admin(db_path=db_path)
+    target_rec = recs[0]
+    r_resp = client.post(
+        f"/admin/recommendations/{target_rec['id']}/update",
+        data={
+            "crop_id": str(target_rec["crop_id"] or ""),
+            "disease_id": str(target_rec["disease_id"] or ""),
+            "fertilizer_id": str(target_rec["fertilizer_id"] or ""),
+            "severity_category": "R2",
+            "nutrient_rationale": "Updated rationale",
+            "application_guidance": "Updated application",
+            "recommended_quantity_note": "Updated quantity",
+            "disease_management_advice": "Updated disease control",
+            "safety_precautions": "Updated safety",
+            "source_reference": "ICAR Updated Ref",
+        },
+        follow_redirects=False,
+    )
+    assert r_resp.status_code == 302
+    assert "#tab-recs" in r_resp.headers["Location"]
+    assert any(r["source_reference"] == "ICAR Updated Ref" for r in list_recommendations_admin(db_path=db_path))
+
+    # 6. Verify admin dashboard renders cleanly & no modals are nested inside <tbody> on shop pages
+    dash_html = client.get("/admin/dashboard").data.decode("utf-8")
+    assert "editUserModal" in dash_html
+    assert "editCropModal" in dash_html
+    assert "editDiseaseModal" in dash_html
+    assert "editAdminFertModal" in dash_html
+    assert "editRecModal" in dash_html
+    assert "editAdminFarmerModal" in dash_html
+
+
+

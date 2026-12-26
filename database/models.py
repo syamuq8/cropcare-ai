@@ -210,6 +210,55 @@ def list_users(db_path=None):
         return [dict(r) for r in rows]
 
 
+def update_user_account(user_id, data, db_path=None):
+    """Update user profile, role, active state, and optional password reset."""
+    full_name = validate_non_empty(data.get("full_name"), "Full Name")
+    email = validate_non_empty(data.get("email"), "Email")
+    role = validate_non_empty(data.get("role"), "Role")
+    if role not in ("admin", "shop_owner", "farmer"):
+        raise ValueError("Invalid role specified.")
+    phone = (data.get("phone") or "").strip()
+    is_active = 1 if str(data.get("is_active", "1")) in ("1", "true", "True", "on") else 0
+    new_password = (data.get("new_password") or "").strip()
+    if new_password and len(new_password) < 6:
+        raise ValueError("New password must be at least 6 characters long.")
+
+    with db_session(db_path) as conn:
+        dup = conn.execute(
+            "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ?",
+            (email, user_id),
+        ).fetchone()
+        if dup:
+            raise ValueError("Another account already uses this email address.")
+
+        if new_password:
+            conn.execute(
+                """
+                UPDATE users SET
+                    full_name = ?, email = ?, phone = ?, role = ?, is_active = ?,
+                    password_hash = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (full_name, email, phone, role, is_active, generate_password_hash(new_password), user_id),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE users SET
+                    full_name = ?, email = ?, phone = ?, role = ?, is_active = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (full_name, email, phone, role, is_active, user_id),
+            )
+
+        if role == "shop_owner":
+            has_shop = conn.execute("SELECT id FROM shop_owners WHERE user_id = ?", (user_id,)).fetchone()
+            if not has_shop:
+                shop_name = (data.get("shop_name") or f"{full_name} Agro Shop").strip()
+                conn.execute("INSERT INTO shop_owners (user_id, shop_name) VALUES (?, ?)", (user_id, shop_name))
+
+
 def toggle_user_status(user_id, is_active, db_path=None):
     with db_session(db_path) as conn:
         conn.execute(
@@ -557,6 +606,30 @@ def create_crop(name, scientific_name, typical_stages, description, db_path=None
         return cur.lastrowid
 
 
+def update_crop(crop_id, name, scientific_name, typical_stages, description="", is_supported=1, db_path=None):
+    name = validate_non_empty(name, "Crop Name")
+    typical_stages = validate_non_empty(typical_stages or "Vegetative,Flowering,Maturity", "Growth Stages")
+    with db_session(db_path) as conn:
+        dup = conn.execute(
+            "SELECT id FROM crops WHERE LOWER(name) = LOWER(?) AND id != ?",
+            (name, crop_id),
+        ).fetchone()
+        if dup:
+            raise ValueError(f"Crop '{name}' already exists.")
+        conn.execute(
+            """
+            UPDATE crops SET name = ?, scientific_name = ?, typical_stages = ?, description = ?, is_supported = ?
+            WHERE id = ?
+            """,
+            (name, (scientific_name or "").strip(), typical_stages, (description or "").strip(), 1 if is_supported else 0, crop_id),
+        )
+
+
+def delete_crop(crop_id, db_path=None):
+    with db_session(db_path) as conn:
+        conn.execute("DELETE FROM crops WHERE id = ?", (crop_id,))
+
+
 def list_diseases(crop_name=None, db_path=None):
     with db_session(db_path) as conn:
         sql = """
@@ -684,6 +757,33 @@ def create_disease(crop_id, class_key, name, pathogen_type, symptoms, prevention
         return cur.lastrowid
 
 
+def update_disease(disease_id, crop_id, class_key, name, pathogen_type, symptoms="", prevention_guidance="", is_healthy=0, db_path=None):
+    class_key = validate_non_empty(class_key, "Class Key")
+    name = validate_non_empty(name, "Disease Name")
+    pathogen_type = validate_non_empty(pathogen_type, "Pathogen Type")
+    with db_session(db_path) as conn:
+        dup = conn.execute(
+            "SELECT id FROM diseases WHERE LOWER(class_key) = LOWER(?) AND id != ?",
+            (class_key, disease_id),
+        ).fetchone()
+        if dup:
+            raise ValueError(f"Class key '{class_key}' is already used by another disease.")
+        conn.execute(
+            """
+            UPDATE diseases SET
+                crop_id = ?, class_key = ?, name = ?, pathogen_type = ?,
+                symptoms = ?, prevention_guidance = ?, is_healthy = ?
+            WHERE id = ?
+            """,
+            (int(crop_id), class_key, name, pathogen_type, (symptoms or "").strip(), (prevention_guidance or "").strip(), 1 if is_healthy else 0, disease_id),
+        )
+
+
+def delete_disease(disease_id, db_path=None):
+    with db_session(db_path) as conn:
+        conn.execute("DELETE FROM diseases WHERE id = ?", (disease_id,))
+
+
 def list_recommendations_admin(db_path=None):
     with db_session(db_path) as conn:
         rows = conn.execute(
@@ -723,6 +823,37 @@ def create_recommendation_rule(data, db_path=None):
             ),
         )
         return cur.lastrowid
+
+
+def update_recommendation_rule(rec_id, data, db_path=None):
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE recommendations SET
+                crop_id = ?, disease_id = ?, severity_category = ?, fertilizer_id = ?,
+                nutrient_rationale = ?, application_guidance = ?, recommended_quantity_note = ?,
+                disease_management_advice = ?, safety_precautions = ?, source_reference = ?
+            WHERE id = ?
+            """,
+            (
+                data.get("crop_id") or None,
+                data.get("disease_id") or None,
+                data.get("severity_category", "ALL"),
+                data.get("fertilizer_id") or None,
+                validate_non_empty(data.get("nutrient_rationale"), "Nutrient Rationale"),
+                validate_non_empty(data.get("application_guidance"), "Application Guidance"),
+                validate_non_empty(data.get("recommended_quantity_note"), "Recommended Quantity Note"),
+                validate_non_empty(data.get("disease_management_advice"), "Disease Management Advice"),
+                validate_non_empty(data.get("safety_precautions"), "Safety Precautions"),
+                validate_non_empty(data.get("source_reference") or "ICAR / State Agricultural University", "Source Reference"),
+                rec_id,
+            ),
+        )
+
+
+def delete_recommendation_rule(rec_id, db_path=None):
+    with db_session(db_path) as conn:
+        conn.execute("DELETE FROM recommendations WHERE id = ?", (rec_id,))
 
 
 # ---------------------------------------------------------------------------

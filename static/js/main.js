@@ -5,6 +5,33 @@
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Ensure every Bootstrap modal is a direct child of <body> so no parent stacking context or overflow clips it
+  document.querySelectorAll(".modal").forEach((modalEl) => {
+    if (modalEl.parentElement !== document.body) {
+      document.body.appendChild(modalEl);
+    }
+  });
+
+  // Sync Bootstrap nav tabs with URL hash and persist active tab on click
+  const adminTabButtons = document.querySelectorAll('#adminMgmtTabs button[data-bs-toggle="pill"]');
+  if (adminTabButtons.length > 0 && window.bootstrap) {
+    const hash = window.location.hash;
+    if (hash) {
+      const targetTab = document.querySelector(`#adminMgmtTabs button[data-bs-target="${hash}"]`);
+      if (targetTab) {
+        bootstrap.Tab.getOrCreateInstance(targetTab).show();
+      }
+    }
+    adminTabButtons.forEach((btn) => {
+      btn.addEventListener("shown.bs.tab", (ev) => {
+        const target = ev.target.getAttribute("data-bs-target");
+        if (target) {
+          history.replaceState(null, "", target);
+        }
+      });
+    });
+  }
+
   // Mobile sidebar toggle
   const sidebarToggle = document.getElementById("sidebarToggleBtn");
   const sidebar = document.getElementById("appSidebar");

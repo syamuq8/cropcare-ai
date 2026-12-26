@@ -37,8 +37,11 @@ from database.models import (
     create_recommendation_rule,
     create_sale_bill,
     create_user_account,
+    delete_crop,
+    delete_disease,
     delete_farmer,
     delete_fertilizer,
+    delete_recommendation_rule,
     delete_user,
     get_analysis_by_id,
     get_dashboard_analytics,
@@ -61,9 +64,13 @@ from database.models import (
     save_disease_analysis,
     toggle_user_status,
     update_analysis_pdf_path,
+    update_crop,
+    update_disease,
     update_farmer,
     update_fertilizer_and_inventory,
     update_inventory_stock_price,
+    update_recommendation_rule,
+    update_user_account,
 )
 from disease_detection.dataset_setup import inspect_dataset_directories
 from disease_detection.predict import get_model_status, predict_plant_disease
@@ -424,27 +431,41 @@ def create_app(test_config=None):
             flash(f"Could not create user: {exc}", "danger")
         return redirect(url_for("admin_dashboard") + "#tab-users")
 
+    @app.route("/admin/users/<int:user_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_user(user_id):
+        payload = request.form.to_dict()
+        if user_id == session.get("user_id"):
+            payload["role"] = "admin"
+            payload["is_active"] = "1"
+        try:
+            update_user_account(user_id, payload, db_path=app.config.get("DATABASE_PATH"))
+            flash("User account updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update user: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-users")
+
     @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])
     @role_required("admin")
     def admin_toggle_user(user_id):
         if user_id == session.get("user_id"):
             flash("You cannot deactivate your own active admin account.", "warning")
-            return redirect(url_for("admin_dashboard"))
+            return redirect(url_for("admin_dashboard") + "#tab-users")
         target = get_user_by_id(user_id, db_path=app.config.get("DATABASE_PATH"))
         if target:
             toggle_user_status(user_id, not bool(target["is_active"]), db_path=app.config.get("DATABASE_PATH"))
             flash(f"Updated status for {target['username']}.", "success")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard") + "#tab-users")
 
     @app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
     @role_required("admin")
     def admin_delete_user(user_id):
         if user_id == session.get("user_id"):
             flash("Cannot delete your own logged-in account.", "danger")
-            return redirect(url_for("admin_dashboard"))
+            return redirect(url_for("admin_dashboard") + "#tab-users")
         delete_user(user_id, db_path=app.config.get("DATABASE_PATH"))
         flash("User deleted.", "info")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard") + "#tab-users")
 
     @app.route("/admin/crops/create", methods=["POST"])
     @role_required("admin")
@@ -460,7 +481,35 @@ def create_app(test_config=None):
             flash("Crop added to catalog.", "success")
         except Exception as exc:
             flash(f"Could not add crop: {exc}", "danger")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
+
+    @app.route("/admin/crops/<int:crop_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_crop(crop_id):
+        try:
+            update_crop(
+                crop_id=crop_id,
+                name=request.form.get("name"),
+                scientific_name=request.form.get("scientific_name"),
+                typical_stages=request.form.get("typical_stages"),
+                description=request.form.get("description"),
+                is_supported=(request.form.get("is_supported", "1") == "1"),
+                db_path=app.config.get("DATABASE_PATH"),
+            )
+            flash("Crop updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update crop: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
+
+    @app.route("/admin/crops/<int:crop_id>/delete", methods=["POST"])
+    @role_required("admin")
+    def admin_delete_crop(crop_id):
+        try:
+            delete_crop(crop_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Crop removed from catalog.", "info")
+        except Exception as exc:
+            flash(f"Could not remove crop: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
 
     @app.route("/admin/diseases/create", methods=["POST"])
     @role_required("admin")
@@ -479,7 +528,54 @@ def create_app(test_config=None):
             flash("Disease definition added.", "success")
         except Exception as exc:
             flash(f"Could not add disease: {exc}", "danger")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
+
+    @app.route("/admin/diseases/<int:disease_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_disease(disease_id):
+        try:
+            update_disease(
+                disease_id=disease_id,
+                crop_id=int(request.form.get("crop_id")),
+                class_key=request.form.get("class_key"),
+                name=request.form.get("name"),
+                pathogen_type=request.form.get("pathogen_type"),
+                symptoms=request.form.get("symptoms"),
+                prevention_guidance=request.form.get("prevention_guidance"),
+                is_healthy=1 if request.form.get("is_healthy") == "1" else 0,
+                db_path=app.config.get("DATABASE_PATH"),
+            )
+            flash("Disease updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update disease: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
+
+    @app.route("/admin/diseases/<int:disease_id>/delete", methods=["POST"])
+    @role_required("admin")
+    def admin_delete_disease(disease_id):
+        try:
+            delete_disease(disease_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Disease deleted from catalog.", "info")
+        except Exception as exc:
+            flash(f"Could not delete disease: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-crops")
+
+    @app.route("/admin/fertilizers/<int:fertilizer_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_fertilizer(fertilizer_id):
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = request.form.get("shop_owner_id", type=int) or _active_shop_owner_id()
+        try:
+            update_fertilizer_and_inventory(
+                fertilizer_id,
+                request.form.to_dict(),
+                shop_owner_id=shop_id,
+                db_path=db_path,
+            )
+            flash("Fertilizer & shop inventory updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update fertilizer: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-fertilizers")
 
     @app.route("/admin/recommendations/create", methods=["POST"])
     @role_required("admin")
@@ -489,7 +585,27 @@ def create_app(test_config=None):
             flash("Agronomic recommendation rule saved.", "success")
         except Exception as exc:
             flash(f"Could not save recommendation rule: {exc}", "danger")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard") + "#tab-recs")
+
+    @app.route("/admin/recommendations/<int:rec_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_recommendation(rec_id):
+        try:
+            update_recommendation_rule(rec_id, request.form.to_dict(), db_path=app.config.get("DATABASE_PATH"))
+            flash("Recommendation rule updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update recommendation rule: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-recs")
+
+    @app.route("/admin/recommendations/<int:rec_id>/delete", methods=["POST"])
+    @role_required("admin")
+    def admin_delete_recommendation(rec_id):
+        try:
+            delete_recommendation_rule(rec_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Recommendation rule deleted.", "info")
+        except Exception as exc:
+            flash(f"Could not delete recommendation rule: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-recs")
 
     @app.route("/shop/dashboard")
     @role_required("shop_owner", "admin")
@@ -995,6 +1111,8 @@ def create_app(test_config=None):
             flash("Fertilizer deleted from catalog.", "info")
         except Exception as exc:
             flash(f"Cannot delete fertilizer: {exc}", "danger")
+        if request.form.get("next") == "admin":
+            return redirect(url_for("admin_dashboard") + "#tab-fertilizers")
         return redirect(url_for("fertilizer_management"))
 
     @app.route("/inventory/<int:inventory_id>/update", methods=["POST"])
