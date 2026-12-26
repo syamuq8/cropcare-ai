@@ -172,5 +172,6 @@ This repository includes production Vercel serverless configuration:
 ### Notes for Vercel Serverless Execution
 - When running on Vercel (`VERCEL=1`), writable runtime paths (SQLite DB, uploads, processed/segmented images, and PDF reports) automatically switch to `/tmp/agrivision_runtime` and re-initialize automatically on cold starts.
 - Because serverless `/tmp` storage is ephemeral across cold starts and scaling instances, attach persistent storage (such as Neon Postgres and Vercel Blob) if long-term multi-instance cloud persistence is required beyond demonstration use.
-- **Live Production URL**: https://agrivision-plant-disease.vercel.app
+- **GitHub Repository**: https://github.com/syamuq8/agrivision-plant-disease
+- **Live Production URL**: https://agrivision-plant-disease.vercel.app (auto-deploys from `main`)
 
