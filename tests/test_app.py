@@ -138,7 +138,29 @@ def test_untrained_model_does_not_fake_predictions(test_env):
 
 def test_agronomic_recommendation_rules(test_env):
     _, db_path, _ = test_env
-    # R4 Critical severity should withhold commercial fertilizer push & warn expert consultation
+    # Every severity percentage (including 25.0% R1 and >75% R4) must return crop-matched fertilizers, prices, and images
+    for crop_name in ("Tomato", "Paddy/Rice", "Maize", "Banana", "Chilli"):
+        for sev_cat, sev_pct in (("R1", 25.0), ("R2", 38.0), ("R3", 62.0), ("R4", 82.5)):
+            rec = generate_recommendation(
+                crop=crop_name,
+                disease_name=None if sev_pct == 25.0 else "Late Blight",
+                severity_category=sev_cat,
+                severity_percentage=sev_pct,
+                soil_type="Red Loamy",
+                crop_growth_stage="Fruiting",
+                model_trained=(sev_pct != 25.0),
+                db_path=db_path,
+            )
+            assert rec["fertilizer_justified"] is True
+            prods = rec["nutrient_management"]["recommended_products"]
+            assert len(prods) >= 1, f"Missing fertilizer recommendations for {crop_name} at {sev_pct}% ({sev_cat})"
+            for prod in prods:
+                assert prod["selling_price"] > 0
+                assert prod["image_url"]
+                assert prod["source_site"]
+            assert len(rec["nutrient_management"]["web_scraped_listings"]) >= 1
+
+    # R4 Critical severity should STILL warn KVK escalation while providing restorative fertilizers
     rec_r4 = generate_recommendation(
         crop="Tomato",
         disease_name="Late Blight",
@@ -149,11 +171,10 @@ def test_agronomic_recommendation_rules(test_env):
         model_trained=True,
         db_path=db_path,
     )
-    assert rec_r4["fertilizer_justified"] is False
     assert rec_r4["severity_protocol"]["expert_escalation"] is True
     assert "CRITICAL" in rec_r4["severity_protocol"]["action_summary"]
 
-    # Rice Brown Spot in R2 should recommend Potassium/Zinc support separated from disease control
+    # Rice Brown Spot in R2 should recommend Zinc/Potassium support with prices and images
     rec_bs = generate_recommendation(
         crop="Paddy/Rice",
         disease_name="Brown Spot",
@@ -509,4 +530,106 @@ def test_admin_farmer_profile_edit_and_crop_assignment_visibility(test_env):
     crops_after_remove = list_farmer_crops(1, db_path)
     assert all(fc["crop_name"] != "Banana" for fc in crops_after_remove)
     assert any(fc["crop_name"] == "Chilli" for fc in crops_after_remove)
+
+
+def test_scraper_parser_25_percent_results_and_cnn_four_images(test_env, monkeypatch):
+    """Verify web-scraper parser, 25% severity fertilizer cards with images/prices, and CNN 4-image pipeline."""
+    import json
+    from config import Config
+    from disease_detection.train_model import build_mobilenetv2_model
+    from fertilizer_recommendation.scraper import parse_shopify_suggest_products
+
+    # 1. Verify Shopify public endpoint parser filters unrelated items and extracts price + image + unit
+    sample_payload = {
+        "resources": {
+            "results": {
+                "products": [
+                    {
+                        "title": "Unrelated Weedicide Herbicide 1 L",
+                        "price": "390.00",
+                        "featured_image": {"url": "//cdn.example.com/herb.png"},
+                        "url": "/products/herb",
+                    },
+                    {
+                        "title": "Utkarsh SOP 00-00-50 Water Soluble Fertilizer (1 kg)",
+                        "price": "206.00",
+                        "featured_image": {"url": "//cdn.shopify.com/s/files/sop.png"},
+                        "url": "/products/utkarsh-sop?variant=123",
+                    },
+                ]
+            }
+        }
+    }
+    parsed = parse_shopify_suggest_products(
+        sample_payload,
+        site_key="utkarshagro",
+        fertilizer_key="Sulphate of Potash (SOP)",
+        npk_ratio="0-0-50+17.5S",
+        crop_tags="Tomato,Banana",
+        severity_tiers="R1,R2,R3,R4",
+        include_tokens=["00-00-50", "sop"],
+        exclude_tokens=["herbicide"],
+    )
+    assert len(parsed) == 1
+    assert parsed[0]["price"] == 206.0
+    assert parsed[0]["unit_label"] == "1 kg"
+    assert parsed[0]["image_url"] == "https://cdn.shopify.com/s/files/sop.png"
+    assert parsed[0]["product_url"] == "https://www.utkarshagro.com/products/utkarsh-sop"
+    assert parsed[0]["source_site"] == "Utkarsh Agro"
+
+    app, _, tmpdir = test_env
+    client = app.test_client()
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+
+    # 2. Verify /fertilizers renders scraped prices & product images cleanly
+    fert_page = client.get("/fertilizers")
+    assert fert_page.status_code == 200
+    assert b"Web-Scraped Fertilizer Prices" in fert_page.data
+    assert b"Utkarsh Agro" in fert_page.data
+
+    # 3. Analyze ~25% severity leaf WITH trained MobileNetV2 CNN active -> verify 4 processed images + fertilizer image & price
+    model, _ = build_mobilenetv2_model(num_classes=4, weights=None)
+    temp_model_path = os.path.join(tmpdir, "cnn_test.keras")
+    temp_classes_path = os.path.join(tmpdir, "class_names.json")
+    temp_meta_path = os.path.join(tmpdir, "model_metadata.json")
+    model.save(temp_model_path)
+
+    classes = [
+        "Tomato___Early_blight",
+        "Tomato___Late_blight",
+        "Tomato___healthy",
+        "Rice___Brown_spot",
+    ]
+    with open(temp_classes_path, "w", encoding="utf-8") as fh:
+        json.dump({"architecture": "MobileNetV2", "classes": classes, "class_metadata": {}}, fh)
+    with open(temp_meta_path, "w", encoding="utf-8") as fh:
+        json.dump({"model_trained": True, "architecture": "MobileNetV2", "metrics": {"accuracy": 0.9}}, fh)
+
+    monkeypatch.setattr(Config, "MODEL_PATH", temp_model_path)
+    monkeypatch.setattr(Config, "CLASS_NAMES_PATH", temp_classes_path)
+    monkeypatch.setattr(Config, "MODEL_METADATA_PATH", temp_meta_path)
+
+    leaf_25_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "leaf_25.jpg"), infected_fraction=0.25)
+    with open(leaf_25_path, "rb") as fh:
+        resp = client.post(
+            "/analyze",
+            data={"farmer_id": "1", "crop": "Tomato", "leaf_image": (fh, "leaf_25.jpg")},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert resp.status_code == 200
+    assert b"MobileNetV2 Trained" in resp.data
+    assert b"4-Image Pipeline" in resp.data
+    assert b"1. Original Uploaded Image" in resp.data
+    assert b"2. CNN 224&times;224 Normalized Input" in resp.data
+    assert b"3. Segmented Leaf Boundary" in resp.data
+    assert b"4. " in resp.data
+    assert b"Live Web-Scraped Prices &amp; Images Across Agricultural Websites" in resp.data
+    assert b"View Source" in resp.data
+
+    # 4. Verify downloadable PDF includes 4-image evidence & fertilizer price rows
+    pdf_resp = client.get("/reports/1/download")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.data[:4] == b"%PDF"
+
 

@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS fertilizers (
     description TEXT,
     application_notes TEXT,
     safety_precautions TEXT,
+    image_url TEXT,
+    source_site TEXT,
+    source_url TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -197,8 +200,26 @@ CREATE TABLE IF NOT EXISTS farmer_crops (
     UNIQUE (farmer_id, crop_name)
 );
 
+CREATE TABLE IF NOT EXISTS scraped_fertilizers (
+    id SERIAL PRIMARY KEY,
+    fertilizer_key TEXT NOT NULL,
+    product_title TEXT NOT NULL,
+    npk_ratio TEXT,
+    price DOUBLE PRECISION NOT NULL CHECK(price >= 0),
+    unit_label TEXT DEFAULT '1 kg',
+    image_url TEXT NOT NULL,
+    product_url TEXT NOT NULL,
+    source_site TEXT NOT NULL,
+    crop_tags TEXT,
+    severity_tiers TEXT,
+    is_live INTEGER NOT NULL DEFAULT 1,
+    scraped_at TEXT,
+    UNIQUE (fertilizer_key, source_site)
+);
+
 CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
 CREATE INDEX IF NOT EXISTS idx_farmer_crops_farmer ON farmer_crops(farmer_id);
+CREATE INDEX IF NOT EXISTS idx_scraped_fert_key ON scraped_fertilizers(fertilizer_key);
 CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
 CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
@@ -295,6 +316,9 @@ CREATE TABLE IF NOT EXISTS fertilizers (
     description TEXT,
     application_notes TEXT,
     safety_precautions TEXT,
+    image_url TEXT,
+    source_site TEXT,
+    source_url TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -413,8 +437,26 @@ CREATE TABLE IF NOT EXISTS farmer_crops (
     FOREIGN KEY (assigned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS scraped_fertilizers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fertilizer_key TEXT NOT NULL,
+    product_title TEXT NOT NULL,
+    npk_ratio TEXT,
+    price REAL NOT NULL CHECK(price >= 0),
+    unit_label TEXT DEFAULT '1 kg',
+    image_url TEXT NOT NULL,
+    product_url TEXT NOT NULL,
+    source_site TEXT NOT NULL,
+    crop_tags TEXT,
+    severity_tiers TEXT,
+    is_live INTEGER NOT NULL DEFAULT 1,
+    scraped_at TEXT,
+    UNIQUE (fertilizer_key, source_site)
+);
+
 CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
 CREATE INDEX IF NOT EXISTS idx_farmer_crops_farmer ON farmer_crops(farmer_id);
+CREATE INDEX IF NOT EXISTS idx_scraped_fert_key ON scraped_fertilizers(fertilizer_key);
 CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
 CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
@@ -630,6 +672,69 @@ def db_session(db_path=None):
         conn.close()
 
 
+def _migrate_schema_columns(conn, is_pg=False):
+    """Ensure new columns exist when upgrading an existing SQLite or PostgreSQL database."""
+    if is_pg:
+        for col in ("image_url", "source_site", "source_url"):
+            conn.execute(f"ALTER TABLE fertilizers ADD COLUMN IF NOT EXISTS {col} TEXT")
+    else:
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(fertilizers)").fetchall()}
+        for col in ("image_url", "source_site", "source_url"):
+            if col not in existing:
+                conn.execute(f"ALTER TABLE fertilizers ADD COLUMN {col} TEXT")
+
+
+def _seed_scraped_fertilizers(conn):
+    """Populate baseline web-scraped agricultural listings & backfill fertilizer images if empty."""
+    from fertilizer_recommendation.scraper import get_baseline_scraped_records, get_fertilizer_image_map
+
+    img_map = get_fertilizer_image_map()
+    baseline = get_baseline_scraped_records()
+
+    sf_count = conn.execute("SELECT COUNT(*) FROM scraped_fertilizers").fetchone()[0]
+    if sf_count == 0:
+        for item in baseline:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO scraped_fertilizers (
+                    fertilizer_key, product_title, npk_ratio, price, unit_label,
+                    image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item["fertilizer_key"],
+                    item["product_title"],
+                    item["npk_ratio"],
+                    item["price"],
+                    item["unit_label"],
+                    item["image_url"],
+                    item["product_url"],
+                    item["source_site"],
+                    item["crop_tags"],
+                    item["severity_tiers"],
+                    item["is_live"],
+                    item["scraped_at"],
+                ),
+            )
+
+    best_by_key = {}
+    for item in baseline:
+        if item["fertilizer_key"] not in best_by_key:
+            best_by_key[item["fertilizer_key"]] = item
+
+    ferts = conn.execute("SELECT id, name, image_url FROM fertilizers").fetchall()
+    for f in ferts:
+        if not f["image_url"]:
+            info = best_by_key.get(f["name"])
+            img = info["image_url"] if info else img_map.get(f["name"], "/static/images/fertilizers/fertilizer-pack.svg")
+            site = info["source_site"] if info else "CropCare Catalog"
+            url = info["product_url"] if info else ""
+            conn.execute(
+                "UPDATE fertilizers SET image_url = ?, source_site = COALESCE(NULLIF(source_site, ''), ?), source_url = COALESCE(NULLIF(source_url, ''), ?) WHERE id = ?",
+                (img, site, url, f["id"]),
+            )
+
+
 def _sync_farmer_primary_crops(conn):
     """Ensure every farmer's primary crop has a corresponding entry in farmer_crops."""
     fc_count = conn.execute("SELECT COUNT(*) FROM farmer_crops").fetchone()[0]
@@ -658,6 +763,7 @@ def _seed_initial_data(conn):
         fert_count = conn.execute("SELECT COUNT(*) FROM fertilizers").fetchone()[0]
         if crop_count >= 4 and fert_count >= 10:
             _sync_farmer_primary_crops(conn)
+            _seed_scraped_fertilizers(conn)
             return
 
     # 1. Seed default accounts if no users exist
@@ -1236,6 +1342,7 @@ def _seed_initial_data(conn):
                 )
 
     _sync_farmer_primary_crops(conn)
+    _seed_scraped_fertilizers(conn)
 
 
 _INITIALIZED_POSTGRES_TARGETS = set()
@@ -1250,11 +1357,13 @@ def init_db(db_path=None):
         with db_session(target_path) as conn:
             conn.execute("SELECT pg_advisory_xact_lock(982451)")
             conn.executescript(PG_SCHEMA_SQL)
+            _migrate_schema_columns(conn, is_pg=True)
             _seed_initial_data(conn)
         _INITIALIZED_POSTGRES_TARGETS.add(target_path)
         return target_path
 
     with db_session(target_path) as conn:
         conn.executescript(SCHEMA_SQL)
+        _migrate_schema_columns(conn, is_pg=False)
         _seed_initial_data(conn)
     return target_path

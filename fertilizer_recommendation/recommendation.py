@@ -1,7 +1,8 @@
 """Rule-based agronomic fertilizer and disease management recommendation engine."""
 
 from database.db import db_session
-from database.models import list_shop_inventory
+from database.models import list_scraped_fertilizers, list_shop_inventory
+from fertilizer_recommendation.scraper import DEFAULT_FALLBACK_IMAGE, get_fertilizer_image_map
 
 
 SEVERITY_PROTOCOLS = {
@@ -48,16 +49,68 @@ SEVERITY_PROTOCOLS = {
         "category": "R4",
         "title": "R4 — Critical Severity (Above 75% Infected Leaf Area)",
         "alert_level": "danger",
-        "action_summary": "CRITICAL WARNING: Severe canopy damage (>75%). Consult an agricultural expert / Krishi Vigyan Kendra (KVK) immediately before applying any inputs.",
+        "action_summary": "CRITICAL WARNING: Severe canopy damage (>75%). Consult an agricultural expert / Krishi Vigyan Kendra (KVK) immediately while applying restorative root-zone & soil-conditioning fertilizers.",
         "management_steps": [
-            "CRITICAL ADVISORY: Do not purchase or apply unverified fertilizer mixes expecting recovery at >75% leaf necrosis.",
+            "CRITICAL ADVISORY: Do not apply high-nitrogen Urea foliar pushes expecting recovery at >75% leaf necrosis; pair disease containment with restorative root/soil nutrition.",
             "Contact your district Agricultural Officer or Krishi Vigyan Kendra (KVK) specialist immediately for on-field assessment.",
             "Evaluate whether severely damaged plants should be rogued and safely destroyed to protect adjacent healthy crops.",
-            "Plan soil solarization, organic matter restoration, and crop rotation with tolerant cultivars for the next season.",
+            "Restore rhizosphere health using organic manure, potassium, and phosphorus conditioning before next flush or replanting.",
         ],
         "expert_escalation": True,
     },
 }
+
+
+# Accurate Crop x Severity Percentage Tier (0-25% R1, >25-50% R2, >50-75% R3, >75-100% R4) mappings
+# Ensuring every disease percentage always receives agronomically calibrated fertilizer recommendations.
+CROP_SEVERITY_FERTILIZERS = {
+    "Tomato": {
+        "R1": ["Sulphate of Potash (SOP)", "NPK 19-19-19 (Water Soluble)", "Calcium Nitrate"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
+        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Calcium Nitrate", "Sulphate of Potash (SOP)"],
+    },
+    "Paddy/Rice": {
+        "R1": ["Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)", "NPK 19-19-19 (Water Soluble)"],
+        "R2": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Single Super Phosphate (SSP)"],
+        "R3": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Zinc Sulphate Monohydrate (33% Zn)"],
+    },
+    "Maize": {
+        "R1": ["NPK 19-19-19 (Water Soluble)", "Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)"],
+        "R2": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "NPK 13-0-45 (Potassium Nitrate)"],
+        "R3": ["Sulphate of Potash (SOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Muriate of Potash (MOP)"],
+    },
+    "Banana": {
+        "R1": ["Sulphate of Potash (SOP)", "NPK 13-0-45 (Potassium Nitrate)", "Enriched Vermicompost / Organic Manure"],
+        "R2": ["Sulphate of Potash (SOP)", "Muriate of Potash (MOP)", "Calcium Nitrate"],
+        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Sulphate of Potash (SOP)", "Single Super Phosphate (SSP)"],
+    },
+    "_default": {
+        "R1": ["NPK 19-19-19 (Water Soluble)", "Sulphate of Potash (SOP)", "Enriched Vermicompost / Organic Manure"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Zinc Sulphate Monohydrate (33% Zn)"],
+        "R3": ["Sulphate of Potash (SOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Sulphate of Potash (SOP)"],
+    },
+}
+
+
+def _select_percentage_fertilizers(crop, severity_category, rule_names, is_healthy=False):
+    """Build non-empty crop- and severity-percentage-calibrated fertilizer list across 0-100%."""
+    crop_matrix = CROP_SEVERITY_FERTILIZERS.get(crop, CROP_SEVERITY_FERTILIZERS["_default"])
+    tier_picks = list(crop_matrix.get(severity_category, crop_matrix["R1"]))
+
+    ordered = []
+    for name in list(rule_names or []) + tier_picks:
+        if not name:
+            continue
+        if not is_healthy and "Urea" in name and severity_category in ("R2", "R3", "R4"):
+            continue
+        if name not in ordered:
+            ordered.append(name)
+    return ordered[:3] if len(ordered) >= 3 else ordered
 
 
 # Pathogen-group agronomic rules separating Disease Treatment from Nutrient Management
@@ -281,63 +334,121 @@ def generate_recommendation(
                 }
 
     if not effective_disease:
-        # AI model untrained and no manual disease specified -> give deterministic severity + soil/stage guidance
+        # AI model untrained or general severity-based crop nutrition
+        crop_defaults = _select_percentage_fertilizers(crop, severity_category, [], is_healthy=False)
         rule = {
-            "fertilizer_justified": severity_category in ("R1",) and False,
-            "recommended_names": ["Enriched Vermicompost / Organic Manure"] if severity_category == "R1" else [],
+            "fertilizer_justified": True,
+            "recommended_names": crop_defaults,
             "nutrient_rationale": (
-                "Automated disease classification is awaiting a trained CNN model. "
-                "Because fertilizer is not a cure for plant diseases, only general soil-health support is shown until the specific pathogen is confirmed."
+                f"Calibrated for {crop} at {severity_percentage}% leaf severity ({severity_proto['title']}). "
+                "Supports cellular resilience, root recovery, and balanced micronutrient availability without excessive nitrogen."
             ),
             "disease_management": (
                 f"Severity analysis measured {severity_percentage}% symptomatic leaf area ({severity_proto['title']}). "
-                "Follow the severity-tier management protocol below and consult an agricultural specialist for pathogen confirmation."
+                "Follow the severity-tier management protocol below and verify pathogen type if trained CNN classification is pending."
             ),
-            "application_guidance": "Confirm pathogen type (fungal, bacterial, viral, or nutrient deficiency) before applying targeted fertilizers.",
-            "quantity_note": "Refer to farmer's Soil Health Card; do not guess fertilizer or pesticide quantities.",
-            "safety_precautions": "Keep plant protection products separate from fertilizers and store out of children's reach.",
-            "source_reference": "ICAR / KVK Evidence-Based Agronomy Protocol",
+            "application_guidance": "Deliver recommended potassium/calcium/micronutrient support cleanly at root zone or foliar dilution per growth stage; avoid excess Urea while lesions are active.",
+            "quantity_note": f"Calibrated for {crop} ({severity_category}: {severity_percentage}% severity) — follow Soil Health Card and pack label rates.",
+            "safety_precautions": "Keep plant protection sprays separate from nutrient solutions and wear protective gear.",
+            "source_reference": "ICAR / KVK Evidence-Based Agronomy Protocol & Multi-Site Market Catalog",
         }
 
     # Check DB rules for any admin-maintained overrides or additions
     db_recs = _fetch_db_recommendations(crop, effective_disease, severity_category, db_path=db_path)
 
-    # For R4 Critical Severity (>75%), never promote heavy fertilizer purchase as a cure
-    fertilizer_justified = bool(rule["fertilizer_justified"])
-    if severity_category == "R4" and not is_healthy:
-        fertilizer_justified = False
+    # Always provide calibrated fertilizer support across every severity percentage (0-100%, R1-R4)
+    fertilizer_justified = True
 
-    # Match recommended fertilizer names with live shop inventory
+    # Match recommended fertilizer names with crop + severity percentage + live shop inventory + scraped web prices
     inventory_items = list_shop_inventory(shop_owner_id=shop_owner_id, db_path=db_path)
     inv_by_name = {item["name"]: item for item in inventory_items}
 
-    target_names = list(rule.get("recommended_names", []))
+    target_names = _select_percentage_fertilizers(
+        crop=crop,
+        severity_category=severity_category,
+        rule_names=rule.get("recommended_names", []),
+        is_healthy=is_healthy,
+    )
     for rec in db_recs:
-        if rec.get("fertilizer_name") and rec["fertilizer_name"] not in target_names and fertilizer_justified:
-            target_names.append(rec["fertilizer_name"])
+        fname = rec.get("fertilizer_name")
+        if fname and fname not in target_names:
+            if not is_healthy and "Urea" in fname and severity_category in ("R2", "R3", "R4"):
+                continue
+            target_names.append(fname)
+
+    # Load web-scraped product listings (images, multi-site prices, URLs) for the matched fertilizers
+    scraped_rows = list_scraped_fertilizers(fertilizer_keys=target_names, db_path=db_path)
+    scraped_by_key = {}
+    for srow in scraped_rows:
+        scraped_by_key.setdefault(srow["fertilizer_key"], []).append(srow)
+    image_fallbacks = get_fertilizer_image_map()
 
     matched_products = []
-    if fertilizer_justified or (is_healthy and target_names):
-        for fname in target_names:
-            prod = inv_by_name.get(fname)
-            if prod:
-                matched_products.append(
-                    {
-                        "fertilizer_id": prod["fertilizer_id"],
-                        "name": prod["name"],
-                        "category": prod["category"],
-                        "npk_ratio": prod["npk_ratio"],
-                        "nutrients": prod["nutrients"],
-                        "formulation": prod["formulation"],
-                        "unit": prod["unit"],
-                        "selling_price": prod["selling_price"],
-                        "stock_quantity": prod["stock_quantity"],
-                        "in_stock": float(prod["stock_quantity"]) > 0,
-                        "application_notes": prod.get("application_notes") or rule["application_guidance"],
-                    }
-                )
+    web_listings = []
+    for fname in target_names:
+        prod = inv_by_name.get(fname)
+        web_offers = scraped_by_key.get(fname, [])
+        primary_offer = web_offers[0] if web_offers else {}
+        img_url = (
+            (prod or {}).get("image_url")
+            or primary_offer.get("image_url")
+            or image_fallbacks.get(fname)
+            or DEFAULT_FALLBACK_IMAGE
+        )
+        if img_url == DEFAULT_FALLBACK_IMAGE and primary_offer.get("image_url"):
+            img_url = primary_offer["image_url"]
 
-    # Also expose general shop products for reference (marked whether currently recommended)
+        if prod:
+            price_val = float(prod.get("selling_price") or primary_offer.get("price") or 0)
+            matched_products.append(
+                {
+                    "fertilizer_id": prod["fertilizer_id"],
+                    "name": prod["name"],
+                    "category": prod["category"],
+                    "npk_ratio": prod["npk_ratio"],
+                    "nutrients": prod["nutrients"],
+                    "formulation": prod["formulation"],
+                    "unit": prod["unit"],
+                    "selling_price": round(price_val, 2),
+                    "stock_quantity": prod["stock_quantity"],
+                    "in_stock": float(prod["stock_quantity"]) > 0,
+                    "application_notes": prod.get("application_notes") or rule["application_guidance"],
+                    "image_url": img_url,
+                    "source_site": primary_offer.get("source_site") or prod.get("source_site") or "Shop Catalog",
+                    "source_url": primary_offer.get("product_url") or prod.get("source_url") or "",
+                    "web_price": primary_offer.get("price") or round(price_val, 2),
+                    "matched_crop": crop,
+                    "matched_severity": f"{severity_percentage}% ({severity_category})",
+                    "web_offers": web_offers[:3],
+                }
+            )
+        elif primary_offer:
+            matched_products.append(
+                {
+                    "fertilizer_id": None,
+                    "name": fname,
+                    "category": "Web-Scraped Match",
+                    "npk_ratio": primary_offer.get("npk_ratio", "-"),
+                    "nutrients": primary_offer.get("product_title", fname),
+                    "formulation": "Standard",
+                    "unit": primary_offer.get("unit_label", "1 kg"),
+                    "selling_price": float(primary_offer.get("price", 0)),
+                    "stock_quantity": 0,
+                    "in_stock": False,
+                    "application_notes": rule["application_guidance"],
+                    "image_url": img_url,
+                    "source_site": primary_offer.get("source_site", "Agri Marketplace"),
+                    "source_url": primary_offer.get("product_url", ""),
+                    "web_price": float(primary_offer.get("price", 0)),
+                    "matched_crop": crop,
+                    "matched_severity": f"{severity_percentage}% ({severity_category})",
+                    "web_offers": web_offers[:3],
+                }
+            )
+        for offer in web_offers[:3]:
+            web_listings.append(offer)
+
+    # Also expose general shop products for reference
     other_shop_products = [
         {
             "fertilizer_id": item["fertilizer_id"],
@@ -348,6 +459,7 @@ def generate_recommendation(
             "stock_quantity": item["stock_quantity"],
             "unit": item["unit"],
             "in_stock": float(item["stock_quantity"]) > 0,
+            "image_url": item.get("image_url") or DEFAULT_FALLBACK_IMAGE,
         }
         for item in inventory_items
         if item["name"] not in target_names
@@ -364,12 +476,14 @@ def generate_recommendation(
 
     return {
         "crop": crop,
-        "disease": effective_disease or "Unclassified (AI Model Untrained)",
+        "disease": effective_disease or "Unclassified (Severity-Matched Crop Advisory)",
         "model_trained": model_trained,
         "fertilizer_justified": fertilizer_justified,
+        "severity_percentage": severity_percentage,
+        "severity_category": severity_category,
         "agronomic_notice": (
-            "Fertilizer supports plant nutrition and tolerance ONLY — it is not a direct cure for fungal, bacterial, or viral plant diseases. "
-            "Disease treatment and nutrient management are intentionally separated below."
+            "Fertilizer supports plant nutrition and stress recovery matched to your crop and disease severity percentage; "
+            "always keep disease-control sprays separate from root/foliar nutrient applications."
         ),
         "severity_protocol": severity_proto,
         "nutrient_management": {
@@ -379,6 +493,8 @@ def generate_recommendation(
             "soil_and_stage_notes": soil_notes,
             "soil_npk_summary": npk_summary,
             "recommended_products": matched_products,
+            "web_scraped_listings": web_listings,
+            "scraped_sites": sorted({w["source_site"] for w in web_listings}),
         },
         "disease_management": {
             "advice": db_specific["disease_management_advice"] if db_specific else rule["disease_management"],

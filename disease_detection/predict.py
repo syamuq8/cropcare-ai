@@ -61,9 +61,67 @@ def _load_trained_keras_model():
     return _MODEL_CACHE["model"]
 
 
-def predict_plant_disease(cnn_rgb_uint8, selected_crop):
+def _generate_cnn_gradcam_overlay(model, batch_tensor, predicted_idx, output_dir, base_name):
+    """Generate a MobileNetV2 Grad-CAM attention heatmap overlay + 224x224 CNN input preview."""
+    import cv2
+    import tensorflow as tf
+
+    os.makedirs(output_dir, exist_ok=True)
+    stem = base_name or "leaf"
+    cnn_input_path = os.path.join(output_dir, f"{stem}_cnn_input.png")
+    gradcam_path = os.path.join(output_dir, f"{stem}_cnn_gradcam.png")
+
+    rgb_uint8 = np.clip(batch_tensor[0], 0, 255).astype(np.uint8)
+    bgr_224 = cv2.cvtColor(rgb_uint8, cv2.COLOR_RGB2BGR)
+    cv2.imwrite(cnn_input_path, bgr_224)
+
+    try:
+        # Locate inner MobileNetV2 feature extractor and downstream classifier layers
+        base_layer = next((lyr for lyr in model.layers if "mobilenet" in lyr.name.lower()), None)
+        if base_layer is None:
+            return cnn_input_path, None
+
+        base_idx = model.layers.index(base_layer)
+        # Re-wire a lightweight sub-graph from model input to conv features & final softmax probabilities
+        inputs = tf.cast(batch_tensor, tf.float32)
+        with tf.GradientTape() as tape:
+            x = inputs
+            conv_outputs = None
+            for idx, layer in enumerate(model.layers[1:], start=1):
+                if isinstance(layer, tf.keras.layers.InputLayer):
+                    continue
+                try:
+                    x = layer(x, training=False)
+                except TypeError:
+                    x = layer(x)
+                if idx == base_idx:
+                    conv_outputs = x
+                    tape.watch(conv_outputs)
+            class_channel = x[:, predicted_idx]
+
+        grads = tape.gradient(class_channel, conv_outputs)
+        if grads is None:
+            return cnn_input_path, None
+        pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
+        heatmap = tf.reduce_sum(tf.multiply(pooled_grads, conv_outputs[0]), axis=-1).numpy()
+        heatmap = np.maximum(heatmap, 0)
+        if float(np.max(heatmap)) > 0:
+            heatmap /= float(np.max(heatmap))
+        heatmap_resized = cv2.resize(heatmap, (224, 224))
+        heatmap_color = cv2.applyColorMap(np.uint8(255 * heatmap_resized), cv2.COLORMAP_JET)
+        overlay = cv2.addWeighted(bgr_224, 0.55, heatmap_color, 0.45, 0)
+        overlay_big = cv2.resize(overlay, (448, 448), interpolation=cv2.INTER_CUBIC)
+        cv2.imwrite(gradcam_path, overlay_big)
+        return cnn_input_path, gradcam_path
+    except Exception:
+        return cnn_input_path, None
+
+
+def predict_plant_disease(cnn_rgb_uint8, selected_crop, output_dir=None, base_name=None):
     """
     Run genuine CNN inference if a trained MobileNetV2 model exists.
+    When trained CNN runs with output_dir, also saves the CNN 224x224 input and
+    Grad-CAM attention heatmap for the 4-image diagnostic gallery.
     If no trained weights exist, explicitly return an 'untrained' status without
     fabricating disease labels or fake confidence scores.
     """
@@ -79,6 +137,8 @@ def predict_plant_disease(cnn_rgb_uint8, selected_crop):
             "is_healthy": None,
             "confidence_score": None,
             "top_predictions": [],
+            "cnn_input_image_path": None,
+            "cnn_gradcam_path": None,
             "message": (
                 "No trained MobileNetV2 weights found at models/plant_disease_mobilenetv2.keras. "
                 "OpenCV preprocessing and leaf disease severity segmentation completed deterministically. "
@@ -91,7 +151,7 @@ def predict_plant_disease(cnn_rgb_uint8, selected_crop):
     class_names = status_info["classes"]
     class_meta = status_info["class_metadata"]
 
-    # MobileNetV2 model includes a preprocess_input Lambda layer expecting [0, 255] float32 RGB
+    # MobileNetV2 model expects [0, 255] float32 RGB
     batch_tensor = np.expand_dims(cnn_rgb_uint8.astype(np.float32), axis=0)
     probabilities = model.predict(batch_tensor, verbose=0)[0]
 
@@ -117,6 +177,17 @@ def predict_plant_disease(cnn_rgb_uint8, selected_crop):
             }
         )
 
+    cnn_input_path = None
+    cnn_gradcam_path = None
+    if output_dir:
+        cnn_input_path, cnn_gradcam_path = _generate_cnn_gradcam_overlay(
+            model,
+            batch_tensor,
+            int(ranked_indices[0]),
+            output_dir=output_dir,
+            base_name=base_name,
+        )
+
     best = top_predictions[0]
     return {
         "model_status": "trained",
@@ -128,5 +199,7 @@ def predict_plant_disease(cnn_rgb_uint8, selected_crop):
         "is_healthy": 1 if best["is_healthy"] else 0,
         "confidence_score": best["confidence"],
         "top_predictions": top_predictions,
-        "message": "Genuine MobileNetV2 CNN inference completed successfully.",
+        "cnn_input_image_path": cnn_input_path,
+        "cnn_gradcam_path": cnn_gradcam_path,
+        "message": "Genuine MobileNetV2 CNN inference and 4-image visual pipeline completed successfully.",
     }

@@ -205,22 +205,31 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     elements.append(diag_table)
     elements.append(Spacer(1, 8))
 
-    # 4. Visual Inspection Images
-    elements.append(Paragraph("3. Computer Vision Preprocessing & Segmentation Evidence", section_style))
+    # 4. Visual Inspection Images (Full 4-Stage CNN & Computer Vision Pipeline)
+    elements.append(Paragraph("3. CNN & Computer Vision Processing Evidence (4 Processed Images)", section_style))
+    cnn_vis = (analysis_record.get("recommendation") or {}).get("cnn_visuals") or {}
+    stage2_img = cnn_vis.get("cnn_input_image_path") or analysis_record.get("preprocessed_image_path")
+    stage4_img = cnn_vis.get("cnn_gradcam_path") or analysis_record.get("highlighted_disease_path")
     img_table = Table(
         [
             [
-                _safe_image(analysis_record.get("original_image_path"), width=2.2 * inch, height=1.55 * inch),
-                _safe_image(analysis_record.get("segmented_leaf_path"), width=2.2 * inch, height=1.55 * inch),
-                _safe_image(analysis_record.get("highlighted_disease_path"), width=2.2 * inch, height=1.55 * inch),
+                _safe_image(analysis_record.get("original_image_path"), width=2.9 * inch, height=1.7 * inch),
+                _safe_image(stage2_img, width=2.9 * inch, height=1.7 * inch),
             ],
             [
-                Paragraph("<b>Original Leaf Image</b>", small_style),
-                Paragraph("<b>Segmented Leaf Region</b>", small_style),
-                Paragraph("<b>Highlighted Diseased Area</b>", small_style),
+                Paragraph("<b>1. Original Uploaded Image</b>", small_style),
+                Paragraph("<b>2. CNN Preprocessed / Enhanced Leaf</b>", small_style),
+            ],
+            [
+                _safe_image(analysis_record.get("segmented_leaf_path"), width=2.9 * inch, height=1.7 * inch),
+                _safe_image(stage4_img, width=2.9 * inch, height=1.7 * inch),
+            ],
+            [
+                Paragraph("<b>3. Segmented Leaf Boundary</b>", small_style),
+                Paragraph("<b>4. Highlighted Infected Region / CNN Map</b>", small_style),
             ],
         ],
-        colWidths=[2.4 * inch, 2.4 * inch, 2.4 * inch],
+        colWidths=[3.6 * inch, 3.6 * inch],
     )
     img_table.setStyle(
         TableStyle(
@@ -252,25 +261,30 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     products = nutrient_mgmt.get("recommended_products") or []
     if products:
         elements.append(Spacer(1, 4))
-        prod_rows = [["Recommended Fertilizer", "Category", "NPK / Composition", "Shop Stock", "Price"]]
+        prod_rows = [["Fertilizer & Crop/Severity Match", "NPK", "Source Website", "Shop Stock", "Price (INR)"]]
         for p in products:
             prod_rows.append(
                 [
-                    p.get("name", "-"),
-                    p.get("category", "-"),
+                    Paragraph(
+                        f"<b>{p.get('name', '-')}</b><br/>"
+                        f"<font size=7 color='#475569'>{p.get('category', '-')} | Match: {p.get('matched_crop', '-')}, {p.get('matched_severity', '-')}</font>",
+                        small_style,
+                    ),
                     p.get("npk_ratio", "-"),
+                    p.get("source_site", "Shop Catalog"),
                     f"{p.get('stock_quantity', 0)} {p.get('unit', 'kg')}",
-                    f"INR {p.get('selling_price', 0):.2f}",
+                    f"INR {float(p.get('selling_price', 0)):.2f}",
                 ]
             )
-        prod_table = Table(prod_rows, colWidths=[2.2 * inch, 1.35 * inch, 1.35 * inch, 1.15 * inch, 1.15 * inch])
+        prod_table = Table(prod_rows, colWidths=[2.65 * inch, 1.05 * inch, 1.3 * inch, 1.05 * inch, 1.15 * inch])
         prod_table.setStyle(
             TableStyle(
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), MED_GREEN),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8.2),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                     ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
                     ("PADDING", (0, 0), (-1, -1), 4),
                 ]
@@ -278,7 +292,7 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
         )
         elements.append(prod_table)
     else:
-        elements.append(Paragraph("<b>Recommended Products:</b> None recommended at this severity/pathogen stage — prioritize disease containment first.", body_style))
+        elements.append(Paragraph("<b>Recommended Products:</b> Balanced soil/root support advised per Soil Health Card.", body_style))
 
     elements.append(Spacer(1, 8))
     elements.append(Paragraph("5. Disease Management & Safety Protocol", section_style))

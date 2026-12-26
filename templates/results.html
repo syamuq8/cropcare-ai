@@ -120,9 +120,22 @@
   </div>
 </div>
 
-<!-- Module 5 & 7: Computer Vision Stage Gallery -->
+<!-- Module 5, 6 & 7: 4-Stage CNN & Computer Vision Visual Gallery -->
+{% set cnn_vis = rec.get('cnn_visuals', {}) %}
+{% set stage2_img = cnn_vis.get('cnn_input_image_path') or analysis.preprocessed_image_path %}
+{% set stage4_img = cnn_vis.get('cnn_gradcam_path') or analysis.highlighted_disease_path %}
 <div class="agri-card p-4 mb-4">
-  <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-images me-2"></i>Image Preprocessing &amp; Segmentation Visuals</h6>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-images me-2"></i>CNN &amp; Computer Vision Processing — 4-Image Pipeline</h6>
+    <div class="d-flex gap-2">
+      <span class="badge bg-success-subtle text-success-emphasis">4 Processed Images</span>
+      {% if analysis.model_status == 'trained' %}
+      <span class="badge bg-success"><i class="bi bi-cpu me-1"></i>Processed by MobileNetV2 CNN + OpenCV</span>
+      {% else %}
+      <span class="badge bg-info-subtle text-info-emphasis"><i class="bi bi-layers me-1"></i>CNN 224&times;224 Prep + OpenCV Segmentation</span>
+      {% endif %}
+    </div>
+  </div>
   <div class="row g-3">
     <div class="col-sm-6 col-lg-3">
       <div class="vision-panel">
@@ -132,8 +145,8 @@
     </div>
     <div class="col-sm-6 col-lg-3">
       <div class="vision-panel">
-        <img src="{{ to_media_url(analysis.preprocessed_image_path) }}" alt="Preprocessed Enhanced Leaf">
-        <div class="vision-caption">2. Denoised &amp; CLAHE Enhanced</div>
+        <img src="{{ to_media_url(stage2_img) }}" alt="CNN Preprocessed Leaf">
+        <div class="vision-caption">2. {% if cnn_vis.get('cnn_input_image_path') %}CNN 224&times;224 Normalized Input{% else %}Denoised &amp; CLAHE Enhanced{% endif %}</div>
       </div>
     </div>
     <div class="col-sm-6 col-lg-3">
@@ -144,19 +157,33 @@
     </div>
     <div class="col-sm-6 col-lg-3">
       <div class="vision-panel">
-        <img src="{{ to_media_url(analysis.highlighted_disease_path) }}" alt="Highlighted Diseased Area">
-        <div class="vision-caption">4. Highlighted Infected Region</div>
+        <img src="{{ to_media_url(stage4_img) }}" alt="Highlighted Diseased Area">
+        <div class="vision-caption">4. {% if cnn_vis.get('cnn_gradcam_path') %}CNN Grad-CAM Focus Map{% else %}Highlighted Infected Region{% endif %}</div>
       </div>
     </div>
   </div>
-  {% if analysis.grayscale_image_path %}
-  <div class="mt-3">
-    <a class="small fw-semibold text-success text-decoration-none" data-bs-toggle="collapse" href="#grayscalePreviewCollapse">
-      <i class="bi bi-eye me-1"></i>View Grayscale Conversion Output
-    </a>
-    <div class="collapse mt-2" id="grayscalePreviewCollapse">
-      <img src="{{ to_media_url(analysis.grayscale_image_path) }}" alt="Grayscale Image" class="rounded border" style="max-height:180px;">
+  {% if analysis.grayscale_image_path or (cnn_vis.get('cnn_gradcam_path') and analysis.highlighted_disease_path) %}
+  <div class="mt-3 d-flex flex-wrap gap-3">
+    {% if analysis.grayscale_image_path %}
+    <div>
+      <a class="small fw-semibold text-success text-decoration-none" data-bs-toggle="collapse" href="#grayscalePreviewCollapse">
+        <i class="bi bi-eye me-1"></i>View Grayscale Conversion Output
+      </a>
+      <div class="collapse mt-2" id="grayscalePreviewCollapse">
+        <img src="{{ to_media_url(analysis.grayscale_image_path) }}" alt="Grayscale Image" class="rounded border" style="max-height:180px;">
+      </div>
     </div>
+    {% endif %}
+    {% if cnn_vis.get('cnn_gradcam_path') %}
+    <div>
+      <a class="small fw-semibold text-success text-decoration-none" data-bs-toggle="collapse" href="#lesionMaskCollapse">
+        <i class="bi bi-layers me-1"></i>View OpenCV Lesion Contour Mask
+      </a>
+      <div class="collapse mt-2" id="lesionMaskCollapse">
+        <img src="{{ to_media_url(analysis.highlighted_disease_path) }}" alt="OpenCV Highlighted Lesion" class="rounded border" style="max-height:180px;">
+      </div>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
 </div>
@@ -193,21 +220,47 @@
       </div>
       {% endif %}
 
-      <h6 class="small fw-bold text-uppercase text-muted mt-3 mb-2">Available Shop Products Matching Guidance</h6>
+      <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
+        <h6 class="small fw-bold text-uppercase text-muted mb-0">Recommended Fertilizers for {{ analysis.selected_crop }} ({{ analysis.severity_percentage }}% &bull; {{ analysis.severity_category }})</h6>
+        {% if nutrient.scraped_sites %}
+        <span class="badge bg-info-subtle text-info-emphasis"><i class="bi bi-globe2 me-1"></i>{{ nutrient.scraped_sites|length }} Agri Sites Matched</span>
+        {% endif %}
+      </div>
       {% if nutrient.recommended_products %}
-      <div class="list-group list-group-flush border rounded-3">
+      <div class="d-flex flex-column gap-2">
         {% for prod in nutrient.recommended_products %}
-        <div class="list-group-item d-flex justify-content-between align-items-center">
-          <div>
-            <div class="fw-semibold">{{ prod.name }}</div>
-            <div class="small text-muted">{{ prod.category }} | NPK: <code>{{ prod.npk_ratio }}</code></div>
+        <div class="border rounded-3 p-2 bg-light d-flex gap-3 align-items-center justify-content-between">
+          <div class="d-flex gap-3 align-items-center">
+            <img src="{{ prod.image_url or '/static/images/fertilizers/fertilizer-pack.svg' }}"
+                 onerror="this.onerror=null;this.src='/static/images/fertilizers/fertilizer-pack.svg';"
+                 alt="{{ prod.name }}"
+                 class="rounded border bg-white"
+                 style="width:68px;height:68px;object-fit:contain;flex-shrink:0;">
+            <div>
+              <div class="fw-bold text-success-emphasis">{{ prod.name }}</div>
+              <div class="small text-muted">{{ prod.category }} &bull; NPK: <code>{{ prod.npk_ratio }}</code></div>
+              <div class="d-flex flex-wrap gap-1 mt-1">
+                <span class="badge bg-success-subtle text-success-emphasis">{{ prod.matched_crop or analysis.selected_crop }} &bull; {{ prod.matched_severity or (analysis.severity_percentage ~ '% (' ~ analysis.severity_category ~ ')') }}</span>
+                {% if prod.source_site %}
+                <span class="badge bg-white text-dark border"><i class="bi bi-shop me-1"></i>{{ prod.source_site }}</span>
+                {% endif %}
+                {% if prod.source_url %}
+                <a href="{{ prod.source_url }}" target="_blank" rel="noopener noreferrer" class="badge bg-primary-subtle text-primary-emphasis text-decoration-none">
+                  View Source <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+                {% endif %}
+              </div>
+            </div>
           </div>
-          <div class="text-end">
-            <div class="fw-bold text-success">₹{{ "%.2f"|format(prod.selling_price) }}/{{ prod.unit }}</div>
+          <div class="text-end flex-shrink-0">
+            <div class="fw-bold fs-6 text-success">₹{{ "%.2f"|format(prod.selling_price or 0) }}/{{ prod.unit }}</div>
+            {% if prod.web_price %}
+            <div class="small text-muted">Web Market: <strong>₹{{ "%.2f"|format(prod.web_price) }}</strong></div>
+            {% endif %}
             {% if prod.in_stock %}
             <span class="badge bg-success-subtle text-success">In Stock ({{ prod.stock_quantity }} {{ prod.unit }})</span>
             {% else %}
-            <span class="badge bg-danger-subtle text-danger">Out of Stock</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis">Online / Orderable</span>
             {% endif %}
           </div>
         </div>
@@ -215,7 +268,39 @@
       </div>
       {% else %}
       <div class="alert alert-secondary small mb-0">
-        No chemical fertilizer purchase recommended for this condition/severity tier. Focus on disease containment and expert verification first.
+        No matching fertilizer records found in catalog.
+      </div>
+      {% endif %}
+
+      {% if nutrient.web_scraped_listings %}
+      <div class="mt-3 pt-3 border-top">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="small fw-bold text-uppercase text-muted mb-0"><i class="bi bi-globe-central-south-asia me-1"></i>Live Web-Scraped Prices &amp; Images Across Agricultural Websites</h6>
+          <span class="small text-muted">{{ nutrient.web_scraped_listings|length }} Offer(s)</span>
+        </div>
+        <div class="row g-2">
+          {% for offer in nutrient.web_scraped_listings[:6] %}
+          <div class="col-md-6">
+            <div class="border rounded-3 p-2 bg-white h-100 d-flex gap-2 align-items-center">
+              <img src="{{ offer.image_url or '/static/images/fertilizers/fertilizer-pack.svg' }}"
+                   onerror="this.onerror=null;this.src='/static/images/fertilizers/fertilizer-pack.svg';"
+                   alt="{{ offer.product_title }}"
+                   class="rounded border"
+                   style="width:52px;height:52px;object-fit:contain;flex-shrink:0;">
+              <div class="min-w-0 flex-grow-1">
+                <div class="small fw-semibold text-truncate" title="{{ offer.product_title }}">{{ offer.product_title }}</div>
+                <div class="d-flex justify-content-between align-items-center mt-1">
+                  <span class="badge bg-light text-dark border">{{ offer.source_site }}</span>
+                  <span class="fw-bold text-success small">₹{{ "%.2f"|format(offer.price) }} <span class="text-muted fw-normal">({{ offer.unit_label }})</span></span>
+                </div>
+                {% if offer.product_url %}
+                <a href="{{ offer.product_url }}" target="_blank" rel="noopener noreferrer" class="small text-decoration-none">Open Listing &rarr;</a>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
       </div>
       {% endif %}
     </div>

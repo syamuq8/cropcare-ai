@@ -54,6 +54,7 @@ from database.models import (
     list_fertilizers,
     list_recommendations_admin,
     list_sales_history,
+    list_scraped_fertilizers,
     list_shop_inventory,
     list_users,
     remove_farmer_crop,
@@ -68,6 +69,7 @@ from disease_detection.dataset_setup import inspect_dataset_directories
 from disease_detection.predict import get_model_status, predict_plant_disease
 from disease_detection.preprocessing import preprocess_leaf_image
 from fertilizer_recommendation.recommendation import generate_recommendation
+from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
 from reports.pdf_generator import generate_analysis_pdf
 from severity_detection.severity import analyze_disease_severity
 
@@ -336,6 +338,7 @@ def create_app(test_config=None):
             fertilizers=list_fertilizers(db_path=db_path),
             recommendations=list_recommendations_admin(db_path=db_path),
             inventory=list_shop_inventory(db_path=db_path),
+            scraped_offers=list_scraped_fertilizers(db_path=db_path),
             dataset_info=inspect_dataset_directories(),
         )
 
@@ -671,7 +674,12 @@ def create_app(test_config=None):
             )
 
             # Module 6: Genuine CNN Inference (returns explicit untrained status if no trained weights exist)
-            pred_res = predict_plant_disease(prep_res["cnn_rgb_uint8"], selected_crop)
+            pred_res = predict_plant_disease(
+                prep_res["cnn_rgb_uint8"],
+                selected_crop,
+                output_dir=app.config["PROCESSED_FOLDER"],
+                base_name=base_name,
+            )
 
             # Module 7: Deterministic OpenCV Leaf Segmentation & R1-R4 Severity Analysis
             sev_res = analyze_disease_severity(
@@ -679,6 +687,15 @@ def create_app(test_config=None):
                 output_dir=app.config["SEGMENTATION_FOLDER"],
                 base_name=base_name,
             )
+
+            # Ensure live multi-site scraped fertilizer catalog is populated when online
+            if not app.config.get("TESTING"):
+                try:
+                    cached_live = [r for r in list_scraped_fertilizers(db_path=db_path) if r.get("is_live")]
+                    if not cached_live:
+                        refresh_scraped_fertilizers(db_path=db_path, timeout=3.0)
+                except Exception:
+                    pass
 
             # Module 8: Rule-Based Agronomic Fertilizer & Disease Management Recommendation
             advisory_disease = pred_res["predicted_disease"]
@@ -722,6 +739,38 @@ def create_app(test_config=None):
                 stored_urls = [job[0] for job in upload_jobs]
 
             stored_original, stored_preprocessed, stored_grayscale, stored_segmented, stored_highlighted = stored_urls
+
+            cnn_gradcam_stored = None
+            cnn_input_stored = None
+            if pred_res.get("cnn_input_image_path") and os.path.isfile(pred_res["cnn_input_image_path"]):
+                cnn_input_stored = (
+                    upload_file_to_blob(
+                        pred_res["cnn_input_image_path"],
+                        f"analyses/{analysis_code}/{os.path.basename(pred_res['cnn_input_image_path'])}",
+                    )
+                    if is_blob_configured()
+                    else pred_res["cnn_input_image_path"]
+                )
+            if pred_res.get("cnn_gradcam_path") and os.path.isfile(pred_res["cnn_gradcam_path"]):
+                cnn_gradcam_stored = (
+                    upload_file_to_blob(
+                        pred_res["cnn_gradcam_path"],
+                        f"analyses/{analysis_code}/{os.path.basename(pred_res['cnn_gradcam_path'])}",
+                    )
+                    if is_blob_configured()
+                    else pred_res["cnn_gradcam_path"]
+                )
+            recommendation["cnn_visuals"] = {
+                "processed_by_cnn": bool(pred_res.get("is_trained")),
+                "cnn_input_image_path": cnn_input_stored,
+                "cnn_gradcam_path": cnn_gradcam_stored,
+                "four_stage_images": [
+                    stored_original,
+                    cnn_input_stored or stored_preprocessed,
+                    stored_segmented,
+                    cnn_gradcam_stored or stored_highlighted,
+                ],
+            }
 
             # Module 12: Persist analysis in database (Neon Postgres on Vercel / SQLite locally)
             analysis_record = {
@@ -768,6 +817,7 @@ def create_app(test_config=None):
             saved_full = get_analysis_by_id(analysis_id, db_path=db_path)
             saved_full_local = dict(saved_full)
             saved_full_local["original_image_path"] = original_path
+            saved_full_local["preprocessed_image_path"] = prep_res["preprocessed_image_path"]
             saved_full_local["segmented_leaf_path"] = sev_res["segmented_leaf_path"]
             saved_full_local["highlighted_disease_path"] = sev_res["highlighted_disease_path"]
             pdf_local_path = generate_analysis_pdf(saved_full_local, output_dir=app.config["REPORT_FOLDER"])
@@ -864,6 +914,7 @@ def create_app(test_config=None):
         q = request.args.get("q", "").strip()
         shop_id = _active_shop_owner_id()
         inventory = list_shop_inventory(shop_owner_id=shop_id, search_query=q, db_path=db_path)
+        scraped_offers = list_scraped_fertilizers(search_query=q, db_path=db_path)
         farmers = list_farmers(db_path=db_path)
         sales = list_sales_history(shop_owner_id=shop_id, db_path=db_path)
         preselect_farmer = request.args.get("farmer_id", type=int)
@@ -871,12 +922,36 @@ def create_app(test_config=None):
         return render_template(
             "fertilizer.html",
             inventory=inventory,
+            scraped_offers=scraped_offers,
             farmers=farmers,
             sales=sales,
             search_query=q,
             preselect_farmer=preselect_farmer,
             preselect_analysis=preselect_analysis,
         )
+
+    @app.route("/fertilizers/scrape-refresh", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def fertilizers_scrape_refresh():
+        db_path = app.config.get("DATABASE_PATH")
+        try:
+            summary = refresh_scraped_fertilizers(db_path=db_path, timeout=4.5)
+            sites_label = ", ".join(summary["sites"])
+            if summary["mode"] == "live":
+                flash(
+                    f"Web-scraped {summary['live_count']} live fertilizer prices & images from {sites_label}.",
+                    "success",
+                )
+            else:
+                flash(
+                    f"Loaded {summary['live_count']} verified marketplace fertilizer prices & images ({sites_label}).",
+                    "info",
+                )
+        except Exception as exc:
+            flash(f"Web scraping refresh failed: {exc}", "danger")
+        if request.form.get("next") == "admin":
+            return redirect(url_for("admin_dashboard") + "#tab-fertilizers")
+        return redirect(url_for("fertilizer_management"))
 
     @app.route("/fertilizers/create", methods=["POST"])
     @role_required("shop_owner", "admin")

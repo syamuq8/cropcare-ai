@@ -573,6 +573,102 @@ def list_diseases(crop_name=None, db_path=None):
         return [dict(r) for r in rows]
 
 
+def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
+    """Store scraped agricultural marketplace offers and optionally update catalog images."""
+    if not items:
+        return 0
+    saved = 0
+    with db_session(db_path) as conn:
+        for item in items:
+            fkey = item["fertilizer_key"]
+            site = item["source_site"]
+            existing = conn.execute(
+                "SELECT id FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
+                (fkey, site),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE scraped_fertilizers SET
+                        product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
+                        image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
+                        is_live = ?, scraped_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                        existing["id"],
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO scraped_fertilizers (
+                        fertilizer_key, product_title, npk_ratio, price, unit_label,
+                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        fkey,
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        site,
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                    ),
+                )
+            saved += 1
+
+            if sync_catalog:
+                conn.execute(
+                    """
+                    UPDATE fertilizers SET
+                        image_url = COALESCE(NULLIF(?, ''), image_url),
+                        source_site = COALESCE(NULLIF(?, ''), source_site),
+                        source_url = COALESCE(NULLIF(?, ''), source_url)
+                    WHERE LOWER(name) = LOWER(?) AND (image_url IS NULL OR image_url = '' OR image_url LIKE '/static/%')
+                    """,
+                    (item["image_url"], site, item["product_url"], fkey),
+                )
+    return saved
+
+
+def list_scraped_fertilizers(fertilizer_keys=None, search_query="", db_path=None):
+    """Return stored web-scraped fertilizer listings sorted by live status and price."""
+    with db_session(db_path) as conn:
+        sql = "SELECT * FROM scraped_fertilizers"
+        where = []
+        params = []
+        if fertilizer_keys:
+            placeholders = ",".join(["?"] * len(fertilizer_keys))
+            where.append(f"fertilizer_key IN ({placeholders})")
+            params.extend(fertilizer_keys)
+        if search_query and search_query.strip():
+            q = f"%{search_query.strip()}%"
+            where.append("(fertilizer_key LIKE ? OR product_title LIKE ? OR source_site LIKE ? OR crop_tags LIKE ?)")
+            params.extend([q, q, q, q])
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY is_live DESC, price ASC, id ASC"
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+
 def create_disease(crop_id, class_key, name, pathogen_type, symptoms, prevention_guidance, is_healthy=0, db_path=None):
     class_key = validate_non_empty(class_key, "Class Key")
     name = validate_non_empty(name, "Disease Name")
@@ -656,6 +752,102 @@ def list_fertilizers(search_query="", db_path=None):
         return [dict(r) for r in rows]
 
 
+def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
+    """Store scraped agricultural marketplace offers and optionally update catalog images."""
+    if not items:
+        return 0
+    saved = 0
+    with db_session(db_path) as conn:
+        for item in items:
+            fkey = item["fertilizer_key"]
+            site = item["source_site"]
+            existing = conn.execute(
+                "SELECT id FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
+                (fkey, site),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE scraped_fertilizers SET
+                        product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
+                        image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
+                        is_live = ?, scraped_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                        existing["id"],
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO scraped_fertilizers (
+                        fertilizer_key, product_title, npk_ratio, price, unit_label,
+                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        fkey,
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        site,
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                    ),
+                )
+            saved += 1
+
+            if sync_catalog:
+                conn.execute(
+                    """
+                    UPDATE fertilizers SET
+                        image_url = COALESCE(NULLIF(?, ''), image_url),
+                        source_site = COALESCE(NULLIF(?, ''), source_site),
+                        source_url = COALESCE(NULLIF(?, ''), source_url)
+                    WHERE LOWER(name) = LOWER(?) AND (image_url IS NULL OR image_url = '' OR image_url LIKE '/static/%')
+                    """,
+                    (item["image_url"], site, item["product_url"], fkey),
+                )
+    return saved
+
+
+def list_scraped_fertilizers(fertilizer_keys=None, search_query="", db_path=None):
+    """Return stored web-scraped fertilizer listings sorted by live status and price."""
+    with db_session(db_path) as conn:
+        sql = "SELECT * FROM scraped_fertilizers"
+        where = []
+        params = []
+        if fertilizer_keys:
+            placeholders = ",".join(["?"] * len(fertilizer_keys))
+            where.append(f"fertilizer_key IN ({placeholders})")
+            params.extend(fertilizer_keys)
+        if search_query and search_query.strip():
+            q = f"%{search_query.strip()}%"
+            where.append("(fertilizer_key LIKE ? OR product_title LIKE ? OR source_site LIKE ? OR crop_tags LIKE ?)")
+            params.extend([q, q, q, q])
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY is_live DESC, price ASC, id ASC"
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+
 def create_fertilizer(data, shop_owner_id=None, initial_stock=0.0, db_path=None):
     name = validate_non_empty(data.get("name"), "Fertilizer Name")
     category = validate_non_empty(data.get("category"), "Category")
@@ -674,8 +866,8 @@ def create_fertilizer(data, shop_owner_id=None, initial_stock=0.0, db_path=None)
             """
             INSERT INTO fertilizers (
                 name, category, npk_ratio, nutrients, formulation, unit, unit_price,
-                description, application_notes, safety_precautions
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                description, application_notes, safety_precautions, image_url, source_site, source_url
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 name,
@@ -688,6 +880,9 @@ def create_fertilizer(data, shop_owner_id=None, initial_stock=0.0, db_path=None)
                 (data.get("description") or "").strip(),
                 (data.get("application_notes") or "").strip(),
                 (data.get("safety_precautions") or "").strip(),
+                (data.get("image_url") or "/static/images/fertilizers/fertilizer-pack.svg").strip(),
+                (data.get("source_site") or "Shop Catalog").strip(),
+                (data.get("source_url") or "").strip(),
             ),
         )
         fert_id = cur.lastrowid
@@ -742,7 +937,10 @@ def update_fertilizer_and_inventory(fertilizer_id, data, shop_owner_id=None, db_
             UPDATE fertilizers SET
                 name = ?, category = ?, npk_ratio = ?, nutrients = ?,
                 formulation = ?, unit = ?, unit_price = ?,
-                description = ?, application_notes = ?, safety_precautions = ?
+                description = ?, application_notes = ?, safety_precautions = ?,
+                image_url = COALESCE(NULLIF(?, ''), image_url),
+                source_site = COALESCE(NULLIF(?, ''), source_site),
+                source_url = COALESCE(NULLIF(?, ''), source_url)
             WHERE id = ?
             """,
             (
@@ -756,6 +954,9 @@ def update_fertilizer_and_inventory(fertilizer_id, data, shop_owner_id=None, db_
                 (data.get("description") or "").strip(),
                 (data.get("application_notes") or "").strip(),
                 (data.get("safety_precautions") or "").strip(),
+                (data.get("image_url") or "").strip(),
+                (data.get("source_site") or "").strip(),
+                (data.get("source_url") or "").strip(),
                 fertilizer_id,
             ),
         )
@@ -816,6 +1017,9 @@ def list_shop_inventory(shop_owner_id=None, search_query="", db_path=None):
         sql = """
             SELECT f.id AS fertilizer_id, f.name, f.category, f.npk_ratio, f.nutrients,
                    f.formulation, f.unit, f.unit_price, f.description, f.application_notes, f.safety_precautions,
+                   COALESCE(NULLIF(f.image_url, ''), '/static/images/fertilizers/fertilizer-pack.svg') AS image_url,
+                   COALESCE(NULLIF(f.source_site, ''), 'Shop Catalog') AS source_site,
+                   COALESCE(f.source_url, '') AS source_url,
                    i.id AS inventory_id, i.shop_owner_id, COALESCE(i.stock_quantity, 0) AS stock_quantity,
                    COALESCE(i.reorder_level, 10) AS reorder_level,
                    COALESCE(i.selling_price, f.unit_price) AS selling_price,
@@ -840,6 +1044,102 @@ def list_shop_inventory(shop_owner_id=None, search_query="", db_path=None):
         if where_clauses:
             sql += " WHERE " + " AND ".join(where_clauses)
         sql += " ORDER BY f.name ASC"
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+
+def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
+    """Store scraped agricultural marketplace offers and optionally update catalog images."""
+    if not items:
+        return 0
+    saved = 0
+    with db_session(db_path) as conn:
+        for item in items:
+            fkey = item["fertilizer_key"]
+            site = item["source_site"]
+            existing = conn.execute(
+                "SELECT id FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
+                (fkey, site),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE scraped_fertilizers SET
+                        product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
+                        image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
+                        is_live = ?, scraped_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                        existing["id"],
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO scraped_fertilizers (
+                        fertilizer_key, product_title, npk_ratio, price, unit_label,
+                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        fkey,
+                        item["product_title"],
+                        item.get("npk_ratio", ""),
+                        float(item["price"]),
+                        item.get("unit_label", "1 kg"),
+                        item["image_url"],
+                        item["product_url"],
+                        site,
+                        item.get("crop_tags", "All Crops"),
+                        item.get("severity_tiers", "R1,R2,R3,R4"),
+                        int(item.get("is_live", 1)),
+                        item.get("scraped_at", ""),
+                    ),
+                )
+            saved += 1
+
+            if sync_catalog:
+                conn.execute(
+                    """
+                    UPDATE fertilizers SET
+                        image_url = COALESCE(NULLIF(?, ''), image_url),
+                        source_site = COALESCE(NULLIF(?, ''), source_site),
+                        source_url = COALESCE(NULLIF(?, ''), source_url)
+                    WHERE LOWER(name) = LOWER(?) AND (image_url IS NULL OR image_url = '' OR image_url LIKE '/static/%')
+                    """,
+                    (item["image_url"], site, item["product_url"], fkey),
+                )
+    return saved
+
+
+def list_scraped_fertilizers(fertilizer_keys=None, search_query="", db_path=None):
+    """Return stored web-scraped fertilizer listings sorted by live status and price."""
+    with db_session(db_path) as conn:
+        sql = "SELECT * FROM scraped_fertilizers"
+        where = []
+        params = []
+        if fertilizer_keys:
+            placeholders = ",".join(["?"] * len(fertilizer_keys))
+            where.append(f"fertilizer_key IN ({placeholders})")
+            params.extend(fertilizer_keys)
+        if search_query and search_query.strip():
+            q = f"%{search_query.strip()}%"
+            where.append("(fertilizer_key LIKE ? OR product_title LIKE ? OR source_site LIKE ? OR crop_tags LIKE ?)")
+            params.extend([q, q, q, q])
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY is_live DESC, price ASC, id ASC"
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
