@@ -28,6 +28,7 @@ from config import Config
 from database.db import init_db, is_postgres_target
 from storage.blob_storage import fetch_blob_bytes, is_blob_configured, is_remote_url, upload_file_to_blob
 from database.models import (
+    assign_crop_to_farmer,
     authenticate_user,
     create_crop,
     create_disease,
@@ -48,12 +49,14 @@ from database.models import (
     list_analysis_history,
     list_crops,
     list_diseases,
+    list_farmer_crops,
     list_farmers,
     list_fertilizers,
     list_recommendations_admin,
     list_sales_history,
     list_shop_inventory,
     list_users,
+    remove_farmer_crop,
     save_disease_analysis,
     toggle_user_status,
     update_analysis_pdf_path,
@@ -321,10 +324,13 @@ def create_app(test_config=None):
     def admin_dashboard():
         db_path = app.config.get("DATABASE_PATH")
         analytics = get_dashboard_analytics(db_path=db_path)
+        users = list_users(db_path=db_path)
         return render_template(
             "admin_dashboard.html",
             analytics=analytics,
-            users=list_users(db_path=db_path),
+            users=users,
+            farmer_users=[u for u in users if u["role"] == "farmer"],
+            farmers=list_farmers(db_path=db_path),
             crops=list_crops(db_path=db_path),
             diseases=list_diseases(db_path=db_path),
             fertilizers=list_fertilizers(db_path=db_path),
@@ -332,6 +338,69 @@ def create_app(test_config=None):
             inventory=list_shop_inventory(db_path=db_path),
             dataset_info=inspect_dataset_directories(),
         )
+
+    @app.route("/admin/farmers/create", methods=["POST"])
+    @role_required("admin")
+    def admin_create_farmer():
+        db_path = app.config.get("DATABASE_PATH")
+        try:
+            farmer_id = create_farmer(
+                request.form.to_dict(),
+                registered_by_user_id=session.get("user_id"),
+                db_path=db_path,
+            )
+            flash("Farmer profile registered from Admin Portal.", "success")
+            if request.form.get("next") == "upload":
+                return redirect(url_for("upload_page", farmer_id=farmer_id))
+        except Exception as exc:
+            flash(f"Could not register farmer: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-farmers")
+
+    @app.route("/admin/farmers/<int:farmer_id>/update", methods=["POST"])
+    @role_required("admin")
+    def admin_update_farmer(farmer_id):
+        try:
+            update_farmer(farmer_id, request.form.to_dict(), db_path=app.config.get("DATABASE_PATH"))
+            flash("Farmer profile updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not update farmer profile: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-farmers")
+
+    @app.route("/admin/farmers/<int:farmer_id>/assign-crop", methods=["POST"])
+    @role_required("admin")
+    def admin_assign_crop_to_farmer(farmer_id):
+        db_path = app.config.get("DATABASE_PATH")
+        custom_crop = (request.form.get("new_crop_name") or "").strip()
+        selected_crop = (request.form.get("crop_name") or "").strip()
+        crop_to_assign = custom_crop or selected_crop
+        try:
+            _, canonical_crop = assign_crop_to_farmer(
+                farmer_id=farmer_id,
+                crop_name=crop_to_assign,
+                land_area=request.form.get("land_area"),
+                soil_type=request.form.get("soil_type"),
+                crop_growth_stage=request.form.get("crop_growth_stage"),
+                notes=request.form.get("notes", ""),
+                assigned_by_user_id=session.get("user_id"),
+                make_primary=(request.form.get("make_primary") == "1"),
+                db_path=db_path,
+            )
+            flash(f"Crop '{canonical_crop}' added to farmer for analysis and visible in Farmer login.", "success")
+            if request.form.get("action") == "analyze":
+                return redirect(url_for("upload_page", farmer_id=farmer_id, crop=canonical_crop))
+        except Exception as exc:
+            flash(f"Could not assign crop to farmer: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-farmers")
+
+    @app.route("/admin/farmers/<int:farmer_id>/crops/<int:farmer_crop_id>/remove", methods=["POST"])
+    @role_required("admin")
+    def admin_remove_farmer_crop(farmer_id, farmer_crop_id):
+        try:
+            remove_farmer_crop(farmer_crop_id, farmer_id=farmer_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Assigned crop removed from farmer.", "info")
+        except Exception as exc:
+            flash(f"Could not remove crop: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#tab-farmers")
 
     @app.route("/admin/users/create", methods=["POST"])
     @role_required("admin")
@@ -350,7 +419,7 @@ def create_app(test_config=None):
             flash("User account created successfully.", "success")
         except Exception as exc:
             flash(f"Could not create user: {exc}", "danger")
-        return redirect(url_for("admin_dashboard") + "#users-tab")
+        return redirect(url_for("admin_dashboard") + "#tab-users")
 
     @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])
     @role_required("admin")
@@ -454,10 +523,13 @@ def create_app(test_config=None):
             if farmer
             else []
         )
+        farmer_crops = list_farmer_crops(farmer["id"], db_path=db_path) if farmer else []
         return render_template(
             "farmer_dashboard.html",
             farmer=farmer,
+            farmer_crops=farmer_crops,
             analyses=analyses,
+            crops=list_crops(db_path=db_path),
         )
 
     # ------------------------------------------------------------------
@@ -530,10 +602,13 @@ def create_app(test_config=None):
     def upload_page():
         db_path = app.config.get("DATABASE_PATH")
         selected_farmer_id = request.args.get("farmer_id", type=int)
+        selected_crop = request.args.get("crop", "").strip()
         if session.get("role") == "farmer":
             farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
             farmers = [farmer] if farmer else []
             selected_farmer_id = farmer["id"] if farmer else None
+            if not selected_crop and farmer:
+                selected_crop = farmer["crop"]
         else:
             farmers = list_farmers(db_path=db_path)
         crops = list_crops(db_path=db_path)
@@ -544,6 +619,7 @@ def create_app(test_config=None):
             crops=crops,
             diseases=diseases,
             selected_farmer_id=selected_farmer_id,
+            selected_crop=selected_crop,
             dataset_info=inspect_dataset_directories(),
         )
 
@@ -676,6 +752,17 @@ def create_app(test_config=None):
                 "notes": notes,
             }
             analysis_id = save_disease_analysis(analysis_record, db_path=db_path)
+            assign_crop_to_farmer(
+                farmer_id=farmer["id"],
+                crop_name=selected_crop,
+                land_area=farmer["land_area"],
+                soil_type=farmer["soil_type"],
+                crop_growth_stage=farmer["crop_growth_stage"],
+                notes="Analyzed via diagnostic upload",
+                assigned_by_user_id=session.get("user_id"),
+                make_primary=False,
+                db_path=db_path,
+            )
 
             # Module 10: Generate PDF Report using local scratch images, then upload PDF to Blob if configured
             saved_full = get_analysis_by_id(analysis_id, db_path=db_path)

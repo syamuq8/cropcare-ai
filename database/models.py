@@ -152,7 +152,11 @@ def create_user_account(
         elif role == "farmer":
             details = farmer_details or {}
             mobile = (details.get("mobile_number") or phone or "9999999999").strip()
-            conn.execute(
+            crop_name = (details.get("crop") or "Tomato").strip()
+            land_area = validate_positive_float(details.get("land_area") or 2.0, "Land Area")
+            soil_type = (details.get("soil_type") or "Red Loamy").strip()
+            growth_stage = (details.get("crop_growth_stage") or "Vegetative").strip()
+            f_cur = conn.execute(
                 """
                 INSERT INTO farmers (
                     user_id, registered_by_user_id, farmer_name, mobile_number,
@@ -168,16 +172,24 @@ def create_user_account(
                     (details.get("village") or "Local Village").strip(),
                     (details.get("district") or "Local District").strip(),
                     (details.get("state") or "Andhra Pradesh").strip(),
-                    (details.get("crop") or "Tomato").strip(),
-                    validate_positive_float(details.get("land_area") or 2.0, "Land Area"),
+                    crop_name,
+                    land_area,
                     (details.get("land_unit") or "Acres").strip(),
-                    (details.get("soil_type") or "Red Loamy").strip(),
-                    (details.get("crop_growth_stage") or "Vegetative").strip(),
+                    soil_type,
+                    growth_stage,
                     validate_optional_float(details.get("soil_n"), "Soil N"),
                     validate_optional_float(details.get("soil_p"), "Soil P"),
                     validate_optional_float(details.get("soil_k"), "Soil K"),
                     validate_optional_float(details.get("soil_ph"), "Soil pH"),
                 ),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO farmer_crops (
+                    farmer_id, crop_name, land_area, soil_type, crop_growth_stage, notes, assigned_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, 'Primary farm crop', ?)
+                """,
+                (f_cur.lastrowid, crop_name, land_area, soil_type, growth_stage, user_id),
             )
 
         return user_id
@@ -234,15 +246,18 @@ def create_farmer(data, registered_by_user_id=None, db_path=None):
     soil_ph = validate_optional_float(data.get("soil_ph"), "Soil pH")
 
     with db_session(db_path) as conn:
+        user_id_raw = data.get("user_id")
+        linked_user_id = int(user_id_raw) if str(user_id_raw or "").strip().isdigit() else None
         cur = conn.execute(
             """
             INSERT INTO farmers (
-                registered_by_user_id, farmer_name, mobile_number, village, district,
+                user_id, registered_by_user_id, farmer_name, mobile_number, village, district,
                 state, crop, land_area, land_unit, soil_type, crop_growth_stage,
                 soil_n, soil_p, soil_k, soil_ph
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                linked_user_id,
                 registered_by_user_id,
                 farmer_name,
                 mobile_number,
@@ -260,7 +275,16 @@ def create_farmer(data, registered_by_user_id=None, db_path=None):
                 soil_ph,
             ),
         )
-        return cur.lastrowid
+        new_farmer_id = cur.lastrowid
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO farmer_crops (
+                farmer_id, crop_name, land_area, soil_type, crop_growth_stage, notes, assigned_by_user_id
+            ) VALUES (?, ?, ?, ?, ?, 'Primary farm crop', ?)
+            """,
+            (new_farmer_id, crop, land_area, soil_type, crop_growth_stage, registered_by_user_id),
+        )
+        return new_farmer_id
 
 
 def update_farmer(farmer_id, data, db_path=None):
@@ -282,31 +306,89 @@ def update_farmer(farmer_id, data, db_path=None):
     soil_ph = validate_optional_float(data.get("soil_ph"), "Soil pH")
 
     with db_session(db_path) as conn:
+        # Ensure crop exists in catalog if edited to a custom crop name
+        existing_crop = conn.execute("SELECT id FROM crops WHERE LOWER(name) = LOWER(?)", (crop,)).fetchone()
+        if not existing_crop:
+            conn.execute(
+                """
+                INSERT INTO crops (name, scientific_name, typical_stages, description, is_supported)
+                VALUES (?, '', 'Seedling,Vegetative,Flowering,Maturity', 'Added via farmer profile update', 1)
+                """,
+                (crop,),
+            )
+
+        if "user_id" in data:
+            raw_uid = str(data.get("user_id") or "").strip()
+            linked_uid = int(raw_uid) if raw_uid.isdigit() else None
+            if linked_uid is not None:
+                conflict = conn.execute(
+                    "SELECT id FROM farmers WHERE user_id = ? AND id != ?",
+                    (linked_uid, farmer_id),
+                ).fetchone()
+                if conflict:
+                    raise ValueError("Selected farmer login account is already linked to another farmer profile.")
+            conn.execute(
+                """
+                UPDATE farmers SET
+                    user_id = ?, farmer_name = ?, mobile_number = ?, village = ?, district = ?, state = ?,
+                    crop = ?, land_area = ?, land_unit = ?, soil_type = ?, crop_growth_stage = ?,
+                    soil_n = ?, soil_p = ?, soil_k = ?, soil_ph = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (
+                    linked_uid,
+                    farmer_name,
+                    mobile_number,
+                    village,
+                    district,
+                    state,
+                    crop,
+                    land_area,
+                    land_unit,
+                    soil_type,
+                    crop_growth_stage,
+                    soil_n,
+                    soil_p,
+                    soil_k,
+                    soil_ph,
+                    farmer_id,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE farmers SET
+                    farmer_name = ?, mobile_number = ?, village = ?, district = ?, state = ?,
+                    crop = ?, land_area = ?, land_unit = ?, soil_type = ?, crop_growth_stage = ?,
+                    soil_n = ?, soil_p = ?, soil_k = ?, soil_ph = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (
+                    farmer_name,
+                    mobile_number,
+                    village,
+                    district,
+                    state,
+                    crop,
+                    land_area,
+                    land_unit,
+                    soil_type,
+                    crop_growth_stage,
+                    soil_n,
+                    soil_p,
+                    soil_k,
+                    soil_ph,
+                    farmer_id,
+                ),
+            )
+
         conn.execute(
             """
-            UPDATE farmers SET
-                farmer_name = ?, mobile_number = ?, village = ?, district = ?, state = ?,
-                crop = ?, land_area = ?, land_unit = ?, soil_type = ?, crop_growth_stage = ?,
-                soil_n = ?, soil_p = ?, soil_k = ?, soil_ph = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            INSERT OR IGNORE INTO farmer_crops (
+                farmer_id, crop_name, land_area, soil_type, crop_growth_stage, notes
+            ) VALUES (?, ?, ?, ?, ?, 'Primary farm crop')
             """,
-            (
-                farmer_name,
-                mobile_number,
-                village,
-                district,
-                state,
-                crop,
-                land_area,
-                land_unit,
-                soil_type,
-                crop_growth_stage,
-                soil_n,
-                soil_p,
-                soil_k,
-                soil_ph,
-                farmer_id,
-            ),
+            (farmer_id, crop, land_area, soil_type, crop_growth_stage),
         )
 
 
@@ -318,9 +400,10 @@ def delete_farmer(farmer_id, db_path=None):
 def list_farmers(search_query="", db_path=None):
     with db_session(db_path) as conn:
         sql = """
-            SELECT f.*,
+            SELECT f.*, u.username AS linked_username,
                    (SELECT COUNT(*) FROM disease_analysis da WHERE da.farmer_id = f.id) AS total_analyses
             FROM farmers f
+            LEFT JOIN users u ON u.id = f.user_id
         """
         params = []
         if search_query and search_query.strip():
@@ -328,8 +411,114 @@ def list_farmers(search_query="", db_path=None):
             sql += " WHERE f.farmer_name LIKE ? OR f.mobile_number LIKE ? OR f.village LIKE ? OR f.district LIKE ? OR f.crop LIKE ?"
             params.extend([q, q, q, q, q])
         sql += " ORDER BY f.created_at DESC, f.id DESC"
-        rows = conn.execute(sql, params).fetchall()
+        farmers = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        fc_rows = conn.execute("SELECT * FROM farmer_crops ORDER BY created_at ASC, id ASC").fetchall()
+        fc_map = {}
+        for row in fc_rows:
+            fc_map.setdefault(row["farmer_id"], []).append(dict(row))
+        for f in farmers:
+            f["assigned_crops"] = fc_map.get(f["id"], [])
+        return farmers
+
+
+def assign_crop_to_farmer(
+    farmer_id,
+    crop_name,
+    land_area=None,
+    soil_type=None,
+    crop_growth_stage=None,
+    notes="",
+    assigned_by_user_id=None,
+    make_primary=False,
+    db_path=None,
+):
+    """Assign an existing or brand-new crop to a farmer for analysis and update catalog."""
+    crop_name = validate_non_empty(crop_name, "Crop Name")
+    area_val = validate_optional_float(land_area, "Land Area")
+    if area_val is not None and area_val <= 0:
+        raise ValueError("Land Area must be greater than zero.")
+
+    with db_session(db_path) as conn:
+        farmer = conn.execute("SELECT * FROM farmers WHERE id = ?", (farmer_id,)).fetchone()
+        if not farmer:
+            raise ValueError("Farmer profile not found.")
+
+        existing_crop = conn.execute("SELECT id, name FROM crops WHERE LOWER(name) = LOWER(?)", (crop_name,)).fetchone()
+        if existing_crop:
+            canonical_crop = existing_crop["name"]
+        else:
+            canonical_crop = crop_name
+            conn.execute(
+                """
+                INSERT INTO crops (name, scientific_name, typical_stages, description, is_supported)
+                VALUES (?, '', 'Seedling,Vegetative,Flowering,Maturity', 'Added by Administrator for Farmer Analysis', 1)
+                """,
+                (canonical_crop,),
+            )
+
+        effective_area = area_val if area_val is not None else float(farmer["land_area"])
+        effective_soil = (soil_type or farmer["soil_type"]).strip()
+        effective_stage = (crop_growth_stage or farmer["crop_growth_stage"]).strip()
+        note_text = (notes or "Assigned by Administrator for analysis").strip()
+
+        existing_fc = conn.execute(
+            "SELECT id FROM farmer_crops WHERE farmer_id = ? AND LOWER(crop_name) = LOWER(?)",
+            (farmer_id, canonical_crop),
+        ).fetchone()
+        if existing_fc:
+            conn.execute(
+                """
+                UPDATE farmer_crops SET
+                    crop_name = ?, land_area = ?, soil_type = ?, crop_growth_stage = ?,
+                    notes = ?, assigned_by_user_id = ?
+                WHERE id = ?
+                """,
+                (canonical_crop, effective_area, effective_soil, effective_stage, note_text, assigned_by_user_id, existing_fc["id"]),
+            )
+            fc_id = existing_fc["id"]
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO farmer_crops (
+                    farmer_id, crop_name, land_area, soil_type, crop_growth_stage, notes, assigned_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (farmer_id, canonical_crop, effective_area, effective_soil, effective_stage, note_text, assigned_by_user_id),
+            )
+            fc_id = cur.lastrowid
+
+        if make_primary:
+            conn.execute(
+                """
+                UPDATE farmers SET crop = ?, land_area = ?, soil_type = ?, crop_growth_stage = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (canonical_crop, effective_area, effective_soil, effective_stage, farmer_id),
+            )
+        return fc_id, canonical_crop
+
+
+def list_farmer_crops(farmer_id, db_path=None):
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT fc.*,
+                   (SELECT COUNT(*) FROM disease_analysis da WHERE da.farmer_id = fc.farmer_id AND LOWER(da.selected_crop) = LOWER(fc.crop_name)) AS analysis_count
+            FROM farmer_crops fc
+            WHERE fc.farmer_id = ?
+            ORDER BY fc.created_at DESC, fc.id DESC
+            """,
+            (farmer_id,),
+        ).fetchall()
         return [dict(r) for r in rows]
+
+
+def remove_farmer_crop(farmer_crop_id, farmer_id=None, db_path=None):
+    with db_session(db_path) as conn:
+        if farmer_id:
+            conn.execute("DELETE FROM farmer_crops WHERE id = ? AND farmer_id = ?", (farmer_crop_id, farmer_id))
+        else:
+            conn.execute("DELETE FROM farmer_crops WHERE id = ?", (farmer_crop_id,))
 
 
 def get_farmer_by_id(farmer_id, db_path=None):

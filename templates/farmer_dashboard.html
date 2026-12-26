@@ -28,7 +28,7 @@
       </div>
       {% endif %}
       <div class="mt-4">
-        <a href="{{ url_for('upload_page', farmer_id=farmer.id) }}" class="btn btn-agri w-100">
+        <a href="{{ url_for('upload_page', farmer_id=farmer.id, crop=farmer.crop) }}" class="btn btn-agri w-100">
           <i class="bi bi-camera me-2"></i>Upload Leaf Photo for Diagnosis
         </a>
       </div>
@@ -48,6 +48,48 @@
       {% endif %}
     </div>
   </div>
+</div>
+
+<div class="agri-card p-3 p-md-4 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-flower2 me-2"></i>My Crops Assigned for Analysis</h6>
+      <div class="small text-muted">Crops linked to your profile by the administrator or shop for disease inspection.</div>
+    </div>
+    <span class="badge bg-success-subtle text-success-emphasis">{{ farmer_crops|length }} Crop(s)</span>
+  </div>
+  {% if farmer_crops %}
+  <div class="row g-3">
+    {% for fc in farmer_crops %}
+    <div class="col-md-6 col-xl-4">
+      <div class="border rounded p-3 h-100 bg-light d-flex flex-column justify-content-between">
+        <div>
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <h6 class="fw-bold text-success-emphasis mb-0">{{ fc.crop_name }}</h6>
+            {% if fc.crop_name == farmer.crop %}
+            <span class="badge bg-success">Primary Crop</span>
+            {% else %}
+            <span class="badge bg-info-subtle text-info-emphasis">Assigned for Analysis</span>
+            {% endif %}
+          </div>
+          <div class="small text-muted mb-2">
+            <div><strong>Area:</strong> {{ fc.land_area or farmer.land_area }} {{ farmer.land_unit }} &bull; <strong>Soil:</strong> {{ fc.soil_type or farmer.soil_type }}</div>
+            <div><strong>Stage:</strong> {{ fc.crop_growth_stage or farmer.crop_growth_stage }} &bull; <strong>Scans:</strong> {{ fc.analysis_count or 0 }}</div>
+            {% if fc.notes %}
+            <div class="mt-1 text-dark"><i class="bi bi-journal-text me-1"></i>{{ fc.notes }}</div>
+            {% endif %}
+          </div>
+        </div>
+        <a href="{{ url_for('upload_page', farmer_id=farmer.id, crop=fc.crop_name) }}" class="btn btn-sm btn-agri w-100 mt-2">
+          <i class="bi bi-camera me-1"></i>Scan {{ fc.crop_name }} Leaf
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-muted small">No crops assigned yet.</div>
+  {% endif %}
 </div>
 
 <div class="agri-card p-3 p-md-4">

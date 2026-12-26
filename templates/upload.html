@@ -30,9 +30,13 @@
 
           <div class="col-md-6">
             <label class="form-label fw-semibold">Crop Type *</label>
-            <select name="crop" id="cropSelect" class="form-select" required>
+            <select name="crop" id="cropSelect" class="form-select" data-preselected="{{ selected_crop or '' }}" required>
+              {% set crop_names = crops | map(attribute='name') | list %}
+              {% if selected_crop and selected_crop not in crop_names %}
+              <option value="{{ selected_crop }}" selected>{{ selected_crop }}</option>
+              {% endif %}
               {% for c in crops %}
-              <option value="{{ c.name }}">{{ c.name }}</option>
+              <option value="{{ c.name }}" {% if selected_crop == c.name %}selected{% endif %}>{{ c.name }}</option>
               {% endfor %}
             </select>
           </div>

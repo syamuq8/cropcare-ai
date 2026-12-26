@@ -377,3 +377,136 @@ def test_mobilenetv2_architecture_serialization(test_env):
     assert preds.shape == (1, 4)
 
 
+def test_admin_farmer_profile_edit_and_crop_assignment_visibility(test_env):
+    """Verify Admin can edit farmer profiles, assign new crops for analysis, and sync to Farmer portal."""
+    from database.models import list_farmer_crops
+
+    app, db_path, _ = test_env
+    client = app.test_client()
+
+    # 1. Login as Admin
+    admin_resp = client.post(
+        "/login",
+        data={"identifier": "admin", "password": "Admin@123"},
+        follow_redirects=True,
+    )
+    assert admin_resp.status_code == 200
+    assert b"Farmers &amp; Crops" in admin_resp.data
+
+    # 2. Admin edits farmer #1 (Ramesh Kumar -> linked farmer_ramesh account)
+    update_resp = client.post(
+        "/admin/farmers/1/update",
+        data={
+            "farmer_name": "Ramesh Kumar Updated",
+            "mobile_number": "9876543210",
+            "village": "Tenali Updated",
+            "district": "Guntur",
+            "state": "Andhra Pradesh",
+            "crop": "Tomato",
+            "land_area": "5.2",
+            "land_unit": "Acres",
+            "soil_type": "Alluvial",
+            "crop_growth_stage": "Flowering",
+            "soil_n": "140",
+            "soil_p": "42",
+            "soil_k": "210",
+            "soil_ph": "6.7",
+        },
+        follow_redirects=True,
+    )
+    assert update_resp.status_code == 200
+    assert b"Ramesh Kumar Updated" in update_resp.data
+
+    # 3. Admin assigns a brand-new crop ('Chilli') to farmer #1
+    assign_save_resp = client.post(
+        "/admin/farmers/1/assign-crop",
+        data={
+            "crop_name": "",
+            "new_crop_name": "Chilli",
+            "land_area": "2.5",
+            "soil_type": "Alluvial",
+            "crop_growth_stage": "Vegetative",
+            "notes": "Leaf curl check",
+            "action": "save",
+        },
+        follow_redirects=True,
+    )
+    assert assign_save_resp.status_code == 200
+    assert b"Chilli" in assign_save_resp.data
+
+    # 4. Admin assigns an existing crop ('Banana') with 'Save & Analyze' redirect
+    assign_analyze_resp = client.post(
+        "/admin/farmers/1/assign-crop",
+        data={
+            "crop_name": "Banana",
+            "new_crop_name": "",
+            "land_area": "1.8",
+            "soil_type": "Loamy",
+            "crop_growth_stage": "Vegetative",
+            "notes": "Sigatoka inspection",
+            "action": "analyze",
+        },
+        follow_redirects=False,
+    )
+    assert assign_analyze_resp.status_code in (301, 302)
+    assert "/upload" in assign_analyze_resp.headers["Location"]
+    assert "farmer_id=1" in assign_analyze_resp.headers["Location"]
+    assert "crop=Banana" in assign_analyze_resp.headers["Location"]
+
+    # 5. Admin creates a new farmer profile and tests crop removal
+    create_farmer_resp = client.post(
+        "/admin/farmers/create",
+        data={
+            "farmer_name": "Srinivas Rao",
+            "mobile_number": "9123456780",
+            "village": "Duggirala",
+            "district": "Guntur",
+            "state": "Andhra Pradesh",
+            "crop": "Maize",
+            "land_area": "3.0",
+            "land_unit": "Acres",
+            "soil_type": "Black Cotton",
+            "crop_growth_stage": "Vegetative",
+        },
+        follow_redirects=True,
+    )
+    assert create_farmer_resp.status_code == 200
+    assert b"Srinivas Rao" in create_farmer_resp.data
+
+    crops_before_remove = list_farmer_crops(1, db_path)
+    assert any(fc["crop_name"] == "Chilli" for fc in crops_before_remove)
+    banana_row = next(fc for fc in crops_before_remove if fc["crop_name"] == "Banana")
+
+    # 6. Farmer logs in and sees updated profile and new crops assigned for analysis
+    client.get("/logout", follow_redirects=True)
+    farmer_resp = client.post(
+        "/login",
+        data={"identifier": "farmer_ramesh", "password": "Farmer@123"},
+        follow_redirects=True,
+    )
+    assert farmer_resp.status_code == 200
+    assert b"Ramesh Kumar Updated" in farmer_resp.data
+    assert b"Tenali Updated" in farmer_resp.data
+    assert b"5.2" in farmer_resp.data
+    assert b"My Crops Assigned for Analysis" in farmer_resp.data
+    assert b"Chilli" in farmer_resp.data
+    assert b"Leaf curl check" in farmer_resp.data
+    assert b"Banana" in farmer_resp.data
+
+    # 7. Upload page respects ?crop=Chilli preselection from Farmer portal
+    upload_chilli_resp = client.get("/upload?farmer_id=1&crop=Chilli")
+    assert upload_chilli_resp.status_code == 200
+    assert b'value="Chilli" selected' in upload_chilli_resp.data
+
+    # 8. Admin removes an extra assigned crop (Banana) and verifies it stays removed for farmer
+    client.get("/logout", follow_redirects=True)
+    client.post("/login", data={"identifier": "admin", "password": "Admin@123"})
+    rm_resp = client.post(
+        f"/admin/farmers/1/crops/{banana_row['id']}/remove",
+        follow_redirects=True,
+    )
+    assert rm_resp.status_code == 200
+    crops_after_remove = list_farmer_crops(1, db_path)
+    assert all(fc["crop_name"] != "Banana" for fc in crops_after_remove)
+    assert any(fc["crop_name"] == "Chilli" for fc in crops_after_remove)
+

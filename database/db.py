@@ -184,7 +184,21 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS farmer_crops (
+    id SERIAL PRIMARY KEY,
+    farmer_id INTEGER NOT NULL REFERENCES farmers(id) ON DELETE CASCADE,
+    crop_name TEXT NOT NULL,
+    land_area DOUBLE PRECISION,
+    soil_type TEXT,
+    crop_growth_stage TEXT,
+    notes TEXT,
+    assigned_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (farmer_id, crop_name)
+);
+
 CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
+CREATE INDEX IF NOT EXISTS idx_farmer_crops_farmer ON farmer_crops(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
 CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
@@ -384,7 +398,23 @@ CREATE TABLE IF NOT EXISTS transactions (
     FOREIGN KEY (fertilizer_id) REFERENCES fertilizers(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS farmer_crops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    farmer_id INTEGER NOT NULL,
+    crop_name TEXT NOT NULL,
+    land_area REAL,
+    soil_type TEXT,
+    crop_growth_stage TEXT,
+    notes TEXT,
+    assigned_by_user_id INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (farmer_id, crop_name),
+    FOREIGN KEY (farmer_id) REFERENCES farmers(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
+CREATE INDEX IF NOT EXISTS idx_farmer_crops_farmer ON farmer_crops(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
 CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
 CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
@@ -600,6 +630,25 @@ def db_session(db_path=None):
         conn.close()
 
 
+def _sync_farmer_primary_crops(conn):
+    """Ensure every farmer's primary crop has a corresponding entry in farmer_crops."""
+    fc_count = conn.execute("SELECT COUNT(*) FROM farmer_crops").fetchone()[0]
+    f_count = conn.execute("SELECT COUNT(*) FROM farmers").fetchone()[0]
+    if f_count > 0 and fc_count == 0:
+        rows = conn.execute(
+            "SELECT id, crop, land_area, soil_type, crop_growth_stage, registered_by_user_id FROM farmers"
+        ).fetchall()
+        for r in rows:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO farmer_crops (
+                    farmer_id, crop_name, land_area, soil_type, crop_growth_stage, notes, assigned_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (r["id"], r["crop"], r["land_area"], r["soil_type"], r["crop_growth_stage"], "Primary farm crop", r["registered_by_user_id"]),
+            )
+
+
 def _seed_initial_data(conn):
     """Populate default users, crops, diseases, fertilizers, verified recommendations, and shop stock."""
     # Fast-path exit on already-initialized databases (saves ~40 round-trips per serverless cold start)
@@ -608,6 +657,7 @@ def _seed_initial_data(conn):
         crop_count = conn.execute("SELECT COUNT(*) FROM crops").fetchone()[0]
         fert_count = conn.execute("SELECT COUNT(*) FROM fertilizers").fetchone()[0]
         if crop_count >= 4 and fert_count >= 10:
+            _sync_farmer_primary_crops(conn)
             return
 
     # 1. Seed default accounts if no users exist
@@ -1184,6 +1234,8 @@ def _seed_initial_data(conn):
                         "2027-12-31",
                     ),
                 )
+
+    _sync_farmer_primary_crops(conn)
 
 
 _INITIALIZED_POSTGRES_TARGETS = set()
