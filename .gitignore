@@ -26,3 +26,6 @@ datasets/validation/*
 !datasets/validation/.gitkeep
 datasets/test/*
 !datasets/test/.gitkeep
+
+.vercel
+.env*

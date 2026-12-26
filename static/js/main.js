@@ -1,5 +1,5 @@
 /**
- * Main frontend interactivity for AgriVision AI
+ * Main frontend interactivity for CropCare AI
  * Handles sidebar mobile drawer, drag-and-drop leaf upload, camera input,
  * inline farmer quick-registration, and dynamic billing calculations.
  */

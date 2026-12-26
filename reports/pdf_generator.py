@@ -106,7 +106,7 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     header_table = Table(
         [
             [
-                Paragraph("AgriVision AI — Plant Disease & Severity Diagnostic Report", title_style),
+                Paragraph("CropCare AI — Plant Disease & Severity Diagnostic Report", title_style),
                 Paragraph(f"<b>Report ID:</b> {code}<br/><b>Date:</b> {generated_ts}", subtitle_style),
             ],
             [

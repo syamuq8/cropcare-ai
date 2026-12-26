@@ -7,7 +7,7 @@ from datetime import timedelta
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 RUNTIME_BASE_DIR = (
-    os.environ.get("AGRI_RUNTIME_DIR", "/tmp/agrivision_runtime")
+    os.environ.get("AGRI_RUNTIME_DIR", "/tmp/cropcare_runtime")
     if IS_VERCEL
     else BASE_DIR
 )

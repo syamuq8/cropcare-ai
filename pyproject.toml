@@ -1,5 +1,5 @@
 [project]
-name = "agrivision-plant-disease"
+name = "cropcare-ai"
 version = "1.0.0"
 description = "AI-Based Plant Disease Detection, Severity Analysis and Fertilizer Recommendation System"
 requires-python = ">=3.12,<3.13"
