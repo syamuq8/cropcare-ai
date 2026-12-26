@@ -173,5 +173,5 @@ This repository includes production Vercel serverless configuration:
 - When running on Vercel (`VERCEL=1`), writable runtime paths (SQLite DB, uploads, processed/segmented images, and PDF reports) automatically switch to `/tmp/cropcare_runtime` and re-initialize automatically on cold starts.
 - Because serverless `/tmp` storage is ephemeral across cold starts and scaling instances, attach persistent storage (such as Neon Postgres and Vercel Blob) if long-term multi-instance cloud persistence is required beyond demonstration use.
 - **GitHub Repository**: https://github.com/syamuq8/cropcare-ai
-- **Live Production URL**: https://cropcare-ai.vercel.app (auto-deploys from `main`)
+- **Live Production URL**: https://cropcare-ai-syam-a366.vercel.app (auto-deploys from `main`)
 
