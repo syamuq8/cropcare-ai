@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — AgriVision AI{% endblock %}
+{% block page_title %}Administrator Control Center{% endblock %}
+{% block page_subtitle %}Platform Analytics, AI Model Diagnostics, Catalog &amp; User Governance{% endblock %}
+
+{% block content %}
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Farmers</div>
+          <div class="kpi-value mt-1">{{ analytics.total_farmers }}</div>
+        </div>
+        <div class="kpi-icon"><i class="bi bi-people"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Shop Owners</div>
+          <div class="kpi-value mt-1">{{ analytics.total_shop_owners }}</div>
+        </div>
+        <div class="kpi-icon"><i class="bi bi-shop"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Analyses</div>
+          <div class="kpi-value mt-1">{{ analytics.total_analyses }}</div>
+        </div>
+        <div class="kpi-icon"><i class="bi bi-activity"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Healthy Plants</div>
+          <div class="kpi-value mt-1 text-success">{{ analytics.healthy_plants }}</div>
+        </div>
+        <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-shield-check"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Diseased Plants</div>
+          <div class="kpi-value mt-1 text-danger">{{ analytics.diseased_plants }}</div>
+        </div>
+        <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-bug"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-2">
+    <div class="agri-card kpi-card h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Shop Sales</div>
+          <div class="kpi-value mt-1 fs-4">₹{{ "%.0f"|format(analytics.total_sales_value) }}</div>
+        </div>
+        <div class="kpi-icon"><i class="bi bi-currency-rupee"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AI Model & Dataset Transparency Banner -->
+<div class="agri-card p-4 mb-4">
+  <div class="row align-items-center g-3">
+    <div class="col-lg-7">
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="badge {% if model_status.is_trained %}bg-success{% else %}bg-warning text-dark{% endif %}">
+          {% if model_status.is_trained %}TRAINED MobileNetV2 MODEL{% else %}MODEL UNTRAINED{% endif %}
+        </span>
+        <span class="small text-muted">Architecture: {{ model_status.architecture }} | Classes: {{ model_status.num_classes }}</span>
+      </div>
+      {% if model_status.is_trained %}
+      <p class="mb-0 small text-muted">
+        Genuine test evaluation metrics — Accuracy: <strong>{{ (model_status.metrics.test_accuracy * 100)|round(2) }}%</strong>,
+        Precision: <strong>{{ (model_status.metrics.weighted_precision * 100)|round(2) }}%</strong>,
+        Recall: <strong>{{ (model_status.metrics.weighted_recall * 100)|round(2) }}%</strong>,
+        F1: <strong>{{ (model_status.metrics.weighted_f1 * 100)|round(2) }}%</strong>.
+      </p>
+      {% else %}
+      <p class="mb-0 small text-muted">
+        Trained weights are not yet present in <code>models/plant_disease_mobilenetv2.keras</code>.
+        Current dataset splits — Train: <strong>{{ dataset_info.train.total_images }}</strong> imgs,
+        Validation: <strong>{{ dataset_info.validation.total_images }}</strong> imgs,
+        Test: <strong>{{ dataset_info.test.total_images }}</strong> imgs.
+        OpenCV leaf segmentation and R1–R4 severity analysis remain 100% operational.
+      </p>
+      {% endif %}
+    </div>
+    <div class="col-lg-5 text-lg-end">
+      {% if model_status.has_training_plot %}
+      <a href="{{ url_for('serve_media', category='models', subpath='training_accuracy_loss.png') }}" target="_blank" class="btn btn-sm btn-outline-agri me-1">
+        <i class="bi bi-graph-up me-1"></i>Accuracy/Loss Curve
+      </a>
+      {% endif %}
+      {% if model_status.has_confusion_matrix %}
+      <a href="{{ url_for('serve_media', category='models', subpath='confusion_matrix.png') }}" target="_blank" class="btn btn-sm btn-outline-agri">
+        <i class="bi bi-grid-3x3 me-1"></i>Confusion Matrix
+      </a>
+      {% endif %}
+      {% if not model_status.is_trained %}
+      <code class="small bg-light px-2 py-1 rounded border">python -m disease_detection.train_model</code>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Analytics Charts -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="agri-card p-3 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-pie-chart me-2"></i>Most Detected Diseases</h6>
+      <canvas id="adminDiseaseChart" height="230"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="agri-card p-3 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bar-chart me-2"></i>Crop-wise Analysis</h6>
+      <canvas id="adminCropChart" height="230"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="agri-card p-3 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-thermometer-half me-2"></i>Severity Distribution (R1–R4)</h6>
+      <canvas id="adminSeverityChart" height="230"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Management Tabs -->
+<div class="agri-card p-3 p-md-4 mb-4">
+  <ul class="nav nav-pills gap-2 mb-3" id="adminMgmtTabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-recent" type="button">Recent Activities</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-users" type="button">Users ({{ users|length }})</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-crops" type="button">Crops &amp; Diseases</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fertilizers" type="button">Fertilizers &amp; Inventory</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-recs" type="button">Recommendations</button></li>
+  </ul>
+
+  <div class="tab-content">
+    <!-- Recent Activities -->
+    <div class="tab-pane fade show active" id="tab-recent">
+      <div class="table-responsive">
+        <table class="table table-hover table-agri mb-0">
+          <thead>
+            <tr>
+              <th>Code</th><th>Farmer</th><th>Crop</th><th>Disease / Status</th><th>Severity</th><th>Date</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in analytics.recent_analyses %}
+            <tr>
+              <td class="fw-semibold">{{ row.analysis_code }}</td>
+              <td>{{ row.farmer_name }} <span class="text-muted small">({{ row.village }})</span></td>
+              <td>{{ row.selected_crop }}</td>
+              <td>{{ row.predicted_disease or 'Pending AI Model' }}</td>
+              <td><span class="badge-severity badge-{{ row.severity_category|lower }}">{{ row.severity_category }} ({{ row.severity_percentage }}%)</span></td>
+              <td class="small text-muted">{{ row.created_at }}</td>
+              <td><a href="{{ url_for('analysis_results', analysis_id=row.id) }}" class="btn btn-sm btn-outline-agri">View</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4">No leaf analyses recorded yet. Upload a sample leaf image to populate analytics.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Users Management -->
+    <div class="tab-pane fade" id="tab-users">
+      <form method="POST" action="{{ url_for('admin_create_user') }}" class="row g-2 p-3 bg-light rounded-3 mb-3">
+        <div class="col-12 small fw-bold text-success">Create New User Account</div>
+        <div class="col-md-2"><input type="text" name="username" class="form-control form-control-sm" placeholder="Username" required></div>
+        <div class="col-md-2"><input type="email" name="email" class="form-control form-control-sm" placeholder="Email" required></div>
+        <div class="col-md-2"><input type="text" name="full_name" class="form-control form-control-sm" placeholder="Full Name" required></div>
+        <div class="col-md-2">
+          <select name="role" class="form-select form-select-sm">
+            <option value="shop_owner">Shop Owner</option>
+            <option value="farmer">Farmer</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="col-md-2"><input type="password" name="password" class="form-control form-control-sm" placeholder="Password (6+)" required></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-sm btn-agri w-100">Add User</button></div>
+      </form>
+      <div class="table-responsive">
+        <table class="table table-sm table-agri">
+          <thead><tr><th>ID</th><th>Username</th><th>Name</th><th>Role</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td>#{{ u.id }}</td>
+              <td class="fw-semibold">{{ u.username }}</td>
+              <td>{{ u.full_name }}</td>
+              <td><span class="badge bg-success-subtle text-success-emphasis text-uppercase">{{ u.role }}</span></td>
+              <td class="small">{{ u.email }}</td>
+              <td>{% if u.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+              <td class="d-flex gap-1">
+                <form method="POST" action="{{ url_for('admin_toggle_user', user_id=u.id) }}">
+                  <button class="btn btn-sm btn-outline-secondary" type="submit">Toggle</button>
+                </form>
+                <form method="POST" action="{{ url_for('admin_delete_user', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username }}?');">
+                  <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Crops & Diseases -->
+    <div class="tab-pane fade" id="tab-crops">
+      <div class="row g-3 mb-3">
+        <div class="col-md-5">
+          <form method="POST" action="{{ url_for('admin_create_crop') }}" class="p-3 bg-light rounded-3 h-100">
+            <div class="small fw-bold text-success mb-2">Add Supported Crop</div>
+            <input type="text" name="name" class="form-control form-control-sm mb-2" placeholder="Crop Name" required>
+            <input type="text" name="scientific_name" class="form-control form-control-sm mb-2" placeholder="Scientific Name">
+            <input type="text" name="typical_stages" class="form-control form-control-sm mb-2" placeholder="Stages (comma-separated)">
+            <button class="btn btn-sm btn-agri" type="submit">Add Crop</button>
+          </form>
+        </div>
+        <div class="col-md-7">
+          <form method="POST" action="{{ url_for('admin_create_disease') }}" class="p-3 bg-light rounded-3 h-100">
+            <div class="small fw-bold text-success mb-2">Register Crop Disease</div>
+            <div class="row g-2">
+              <div class="col-md-4">
+                <select name="crop_id" class="form-select form-select-sm" required>
+                  {% for c in crops %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4"><input type="text" name="name" class="form-control form-control-sm" placeholder="Disease Name" required></div>
+              <div class="col-md-4"><input type="text" name="class_key" class="form-control form-control-sm" placeholder="Class Key e.g. Tomato___Spot" required></div>
+              <div class="col-md-4"><input type="text" name="pathogen_type" class="form-control form-control-sm" placeholder="Fungal/Bacterial/Viral" required></div>
+              <div class="col-md-8"><input type="text" name="symptoms" class="form-control form-control-sm" placeholder="Key Symptoms"></div>
+              <div class="col-12"><button class="btn btn-sm btn-agri" type="submit">Add Disease</button></div>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="table-responsive" style="max-height:320px;">
+        <table class="table table-sm table-agri">
+          <thead><tr><th>Crop</th><th>Disease</th><th>Pathogen</th><th>Class Key</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for d in diseases %}
+            <tr>
+              <td class="fw-semibold">{{ d.crop_name }}</td>
+              <td>{{ d.name }}</td>
+              <td>{{ d.pathogen_type }}</td>
+              <td class="small"><code>{{ d.class_key }}</code></td>
+              <td>{% if d.is_healthy %}<span class="badge bg-success-subtle text-success">Healthy</span>{% else %}<span class="badge bg-warning-subtle text-warning-emphasis">Disease</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Fertilizers & Inventory -->
+    <div class="tab-pane fade" id="tab-fertilizers">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small text-muted">Manage global fertilizer definitions and shop stock quantities.</span>
+        <a href="{{ url_for('fertilizer_management') }}" class="btn btn-sm btn-agri">Open Full Shop &amp; Billing Manager</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-agri">
+          <thead><tr><th>Fertilizer</th><th>Category</th><th>NPK</th><th>Shop</th><th>Stock</th><th>Selling Price</th></tr></thead>
+          <tbody>
+            {% for inv in inventory %}
+            <tr>
+              <td class="fw-semibold">{{ inv.name }}</td>
+              <td>{{ inv.category }}</td>
+              <td><code>{{ inv.npk_ratio }}</code></td>
+              <td>{{ inv.shop_name or 'Default Shop' }}</td>
+              <td>{{ inv.stock_quantity }} {{ inv.unit }}</td>
+              <td>₹{{ "%.2f"|format(inv.selling_price) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Recommendations -->
+    <div class="tab-pane fade" id="tab-recs">
+      <form method="POST" action="{{ url_for('admin_create_recommendation') }}" class="row g-2 p-3 bg-light rounded-3 mb-3">
+        <div class="col-12 small fw-bold text-success">Add Verified Recommendation Rule</div>
+        <div class="col-md-3">
+          <select name="crop_id" class="form-select form-select-sm">
+            {% for c in crops %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <select name="disease_id" class="form-select form-select-sm">
+            {% for d in diseases %}<option value="{{ d.id }}">{{ d.crop_name }} — {{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <select name="fertilizer_id" class="form-select form-select-sm">
+            <option value="">None (Containment Only)</option>
+            {% for f in fertilizers %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <select name="severity_category" class="form-select form-select-sm">
+            <option value="ALL">All Severities</option><option value="R1">R1</option><option value="R2">R2</option><option value="R3">R3</option><option value="R4">R4</option>
+          </select>
+        </div>
+        <div class="col-md-6"><input type="text" name="nutrient_rationale" class="form-control form-control-sm" placeholder="Agronomic nutrient rationale" required></div>
+        <div class="col-md-6"><input type="text" name="application_guidance" class="form-control form-control-sm" placeholder="Application guidance" required></div>
+        <div class="col-md-4"><input type="text" name="recommended_quantity_note" class="form-control form-control-sm" placeholder="Quantity / Soil Health Card ref" required></div>
+        <div class="col-md-4"><input type="text" name="disease_management_advice" class="form-control form-control-sm" placeholder="Disease control advice" required></div>
+        <div class="col-md-4"><input type="text" name="safety_precautions" class="form-control form-control-sm" placeholder="Safety precautions" required></div>
+        <div class="col-md-9"><input type="text" name="source_reference" class="form-control form-control-sm" placeholder="Verified Guideline Source (e.g. ICAR / TNAU / IRRI)"></div>
+        <div class="col-md-3"><button type="submit" class="btn btn-sm btn-agri w-100">Save Rule</button></div>
+      </form>
+      <div class="table-responsive" style="max-height:300px;">
+        <table class="table table-sm table-agri">
+          <thead><tr><th>Crop</th><th>Disease</th><th>Severity</th><th>Fertilizer</th><th>Reference</th></tr></thead>
+          <tbody>
+            {% for r in recommendations %}
+            <tr>
+              <td>{{ r.crop_name or 'All' }}</td>
+              <td>{{ r.disease_name or 'All' }}</td>
+              <td><span class="badge bg-success-subtle text-success">{{ r.severity_category }}</span></td>
+              <td>{{ r.fertilizer_name or 'None' }}</td>
+              <td class="small">{{ r.source_reference }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const analyticsData = {{ analytics | tojson }};
+  const diseaseLabels = analyticsData.most_detected_diseases.length ? analyticsData.most_detected_diseases.map(d => d.disease) : ['No Analyses Yet'];
+  const diseaseCounts = analyticsData.most_detected_diseases.length ? analyticsData.most_detected_diseases.map(d => d.count) : [0];
+
+  new Chart(document.getElementById('adminDiseaseChart'), {
+    type: 'doughnut',
+    data: {
+      labels: diseaseLabels,
+      datasets: [{ data: diseaseCounts, backgroundColor: ['#1b5e20', '#2e7d32', '#4caf50', '#f59e0b', '#ef4444', '#64748b'] }]
+    },
+    options: { plugins: { legend: { position: 'bottom' } } }
+  });
+
+  const cropLabels = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.crop) : ['Tomato', 'Paddy/Rice', 'Maize', 'Banana'];
+  const cropCounts = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.count) : [0, 0, 0, 0];
+
+  new Chart(document.getElementById('adminCropChart'), {
+    type: 'bar',
+    data: {
+      labels: cropLabels,
+      datasets: [{ label: 'Analyses', data: cropCounts, backgroundColor: '#2e7d32', borderRadius: 8 }]
+    },
+    options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+
+  const sevOrder = ['R1', 'R2', 'R3', 'R4'];
+  const sevMap = Object.fromEntries(analyticsData.severity_distribution.map(s => [s.severity_category, s.count]));
+  new Chart(document.getElementById('adminSeverityChart'), {
+    type: 'bar',
+    data: {
+      labels: ['R1 (0-25%)', 'R2 (25-50%)', 'R3 (50-75%)', 'R4 (>75%)'],
+      datasets: [{ label: 'Cases', data: sevOrder.map(k => sevMap[k] || 0), backgroundColor: ['#22c55e', '#f59e0b', '#f97316', '#dc2626'], borderRadius: 8 }]
+    },
+    options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+</script>
+{% endblock %}

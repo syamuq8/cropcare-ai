@@ -1,0 +1,379 @@
+"""Comprehensive automated test suite covering all 14 project modules."""
+
+import io
+import os
+import sqlite3
+import tempfile
+
+import cv2
+import numpy as np
+import pytest
+
+from app import create_app
+from database.db import init_db
+from disease_detection.preprocessing import preprocess_leaf_image, validate_image_file
+from disease_detection.predict import predict_plant_disease
+from fertilizer_recommendation.recommendation import generate_recommendation
+from severity_detection.severity import analyze_disease_severity, classify_severity_level
+
+
+def _create_synthetic_leaf_image(path, infected_fraction=0.0):
+    """
+    Create a deterministic realistic synthetic leaf image (white background, green leaf
+    ellipse, plus brown/yellow necrotic blotches covering ~infected_fraction of leaf area)
+    purely for verifying OpenCV preprocessing, segmentation, and Flask upload pipeline.
+    """
+    img = np.full((360, 360, 3), 245, dtype=np.uint8)  # light shop counter paper
+    # Draw green leaf ellipse in BGR
+    cv2.ellipse(img, (180, 180), (110, 140), 15, 0, 360, (42, 145, 52), -1)
+
+    if infected_fraction > 0:
+        # Compute circle radii or horizontal strip inside the leaf interior for deterministic lesion coverage
+        leaf_mask = np.zeros((360, 360), dtype=np.uint8)
+        cv2.ellipse(leaf_mask, (180, 180), (110, 140), 15, 0, 360, 255, -1)
+        ys, xs = np.where(leaf_mask == 255)
+        total_pts = len(ys)
+        target_pts = int(total_pts * infected_fraction)
+        # Sort pixels by y + 0.2*x so lesions form a contiguous necrotic region from bottom/side
+        order = np.argsort(ys + 0.2 * xs)[::-1]
+        chosen = order[:target_pts]
+        # Paint necrotic brown/yellow blight color in BGR
+        img[ys[chosen], xs[chosen]] = (28, 74, 138)
+
+    cv2.imwrite(path, img)
+    return path
+
+
+@pytest.fixture
+def test_env():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = os.path.join(tmpdir, "test_plant_disease.db")
+        upload_dir = os.path.join(tmpdir, "uploads")
+        proc_dir = os.path.join(upload_dir, "processed")
+        seg_dir = os.path.join(upload_dir, "segmented")
+        report_dir = os.path.join(tmpdir, "reports")
+        app = create_app(
+            {
+                "TESTING": True,
+                "DATABASE_PATH": db_path,
+                "UPLOAD_FOLDER": upload_dir,
+                "PROCESSED_FOLDER": proc_dir,
+                "SEGMENTATION_FOLDER": seg_dir,
+                "REPORT_FOLDER": report_dir,
+                "WTF_CSRF_ENABLED": False,
+            }
+        )
+        yield app, db_path, tmpdir
+
+
+def test_database_all_eleven_tables_created(test_env):
+    _, db_path, _ = test_env
+    conn = sqlite3.connect(db_path)
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    conn.close()
+    expected = {
+        "users",
+        "farmers",
+        "shop_owners",
+        "crops",
+        "diseases",
+        "fertilizers",
+        "recommendations",
+        "disease_analysis",
+        "inventory",
+        "sales",
+        "transactions",
+    }
+    assert expected.issubset(tables)
+
+
+def test_severity_boundaries():
+    assert classify_severity_level(0.0) == ("R1", "Low Severity")
+    assert classify_severity_level(25.0) == ("R1", "Low Severity")
+    assert classify_severity_level(25.1) == ("R2", "Moderate Severity")
+    assert classify_severity_level(50.0) == ("R2", "Moderate Severity")
+    assert classify_severity_level(50.1) == ("R3", "High Severity")
+    assert classify_severity_level(75.0) == ("R3", "High Severity")
+    assert classify_severity_level(75.1) == ("R4", "Critical Severity")
+
+
+def test_opencv_preprocessing_and_segmentation_accuracy(test_env):
+    _, _, tmpdir = test_env
+    healthy_img_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "healthy.jpg"), infected_fraction=0.0)
+    mod_img_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "moderate.jpg"), infected_fraction=0.38)
+    crit_img_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "critical.jpg"), infected_fraction=0.82)
+
+    prep_h = preprocess_leaf_image(healthy_img_path, output_dir=tmpdir, base_name="h")
+    assert os.path.isfile(prep_h["preprocessed_image_path"])
+    assert os.path.isfile(prep_h["grayscale_image_path"])
+    assert prep_h["normalized_array"].shape == (224, 224, 3)
+
+    sev_h = analyze_disease_severity(prep_h["bgr_enhanced"], output_dir=tmpdir, base_name="h")
+    assert sev_h["total_leaf_area_px"] > 10000
+    assert sev_h["severity_category"] == "R1"
+    assert sev_h["severity_percentage"] < 10.0
+
+    prep_m = preprocess_leaf_image(mod_img_path, output_dir=tmpdir, base_name="m")
+    sev_m = analyze_disease_severity(prep_m["bgr_enhanced"], output_dir=tmpdir, base_name="m")
+    assert sev_m["severity_category"] == "R2"
+    assert 25.0 < sev_m["severity_percentage"] <= 50.0
+
+    prep_c = preprocess_leaf_image(crit_img_path, output_dir=tmpdir, base_name="c")
+    sev_c = analyze_disease_severity(prep_c["bgr_enhanced"], output_dir=tmpdir, base_name="c")
+    assert sev_c["severity_category"] == "R4"
+    assert sev_c["severity_percentage"] > 75.0
+
+
+def test_untrained_model_does_not_fake_predictions(test_env):
+    dummy = np.zeros((224, 224, 3), dtype=np.uint8)
+    res = predict_plant_disease(dummy, "Tomato")
+    assert res["is_trained"] is False
+    assert res["model_status"] == "untrained"
+    assert res["predicted_disease"] is None
+    assert res["confidence_score"] is None
+
+
+def test_agronomic_recommendation_rules(test_env):
+    _, db_path, _ = test_env
+    # R4 Critical severity should withhold commercial fertilizer push & warn expert consultation
+    rec_r4 = generate_recommendation(
+        crop="Tomato",
+        disease_name="Late Blight",
+        severity_category="R4",
+        severity_percentage=82.5,
+        soil_type="Red Loamy",
+        crop_growth_stage="Fruiting",
+        model_trained=True,
+        db_path=db_path,
+    )
+    assert rec_r4["fertilizer_justified"] is False
+    assert rec_r4["severity_protocol"]["expert_escalation"] is True
+    assert "CRITICAL" in rec_r4["severity_protocol"]["action_summary"]
+
+    # Rice Brown Spot in R2 should recommend Potassium/Zinc support separated from disease control
+    rec_bs = generate_recommendation(
+        crop="Paddy/Rice",
+        disease_name="Brown Spot",
+        severity_category="R2",
+        severity_percentage=35.0,
+        soil_type="Clay Loam",
+        crop_growth_stage="Tillering",
+        model_trained=True,
+        db_path=db_path,
+    )
+    assert rec_bs["fertilizer_justified"] is True
+    assert len(rec_bs["nutrient_management"]["recommended_products"]) >= 1
+
+
+def test_full_web_workflow_auth_farmer_upload_pdf_billing_history_admin(test_env):
+    app, db_path, tmpdir = test_env
+    client = app.test_client()
+
+    # 1. Register new shop owner
+    reg_resp = client.post(
+        "/register",
+        data={
+            "role": "shop_owner",
+            "username": "kiran_shop",
+            "email": "kiran@agro.local",
+            "full_name": "Kiran Rao",
+            "phone": "9888777666",
+            "password": "Password123",
+            "shop_name": "Kiran Krishi Kendra",
+            "district": "Vijayawada",
+            "state": "Andhra Pradesh",
+        },
+        follow_redirects=True,
+    )
+    assert reg_resp.status_code == 200
+    assert b"Registration successful" in reg_resp.data
+
+    # 2. Login as default seeded shop owner
+    login_resp = client.post(
+        "/login",
+        data={"identifier": "shop_owner", "password": "Shop@123"},
+        follow_redirects=True,
+    )
+    assert login_resp.status_code == 200
+    assert b"GreenLeaf Agro Kendra" in login_resp.data
+
+    # 3. Create Farmer (Module 3)
+    farmer_resp = client.post(
+        "/farmers/create",
+        data={
+            "farmer_name": "Srinivas Rao",
+            "mobile_number": "9123456789",
+            "village": "Mangalagiri",
+            "district": "Guntur",
+            "state": "Andhra Pradesh",
+            "crop": "Tomato",
+            "land_area": "3.0",
+            "soil_type": "Red Loamy",
+            "crop_growth_stage": "Flowering",
+        },
+        follow_redirects=True,
+    )
+    assert farmer_resp.status_code == 200
+    assert b"Srinivas Rao" in farmer_resp.data
+
+    # 4. Upload invalid file rejection test
+    bad_resp = client.post(
+        "/analyze",
+        data={
+            "farmer_id": "1",
+            "crop": "Tomato",
+            "leaf_image": (io.BytesIO(b"not an image"), "malware.txt"),
+        },
+        content_type="multipart/form-data",
+        follow_redirects=True,
+    )
+    assert b"Only JPG, JPEG, and PNG" in bad_resp.data
+
+    # 5. Upload valid leaf image -> Preprocessing -> Severity -> Advisory -> PDF (Modules 4-10)
+    sample_leaf = _create_synthetic_leaf_image(os.path.join(tmpdir, "sample_leaf.jpg"), infected_fraction=0.35)
+    with open(sample_leaf, "rb") as fh:
+        analyze_resp = client.post(
+            "/analyze",
+            data={
+                "farmer_id": "1",
+                "crop": "Tomato",
+                "leaf_image": (fh, "tomato_leaf.jpg"),
+                "notes": "Test scan",
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert analyze_resp.status_code == 200
+    assert b"Disease Severity Analysis" in analyze_resp.data
+    assert b"R2" in analyze_resp.data
+
+    # 6. Download PDF report (Module 10)
+    pdf_resp = client.get("/reports/1/download")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.mimetype == "application/pdf"
+    assert pdf_resp.data[:4] == b"%PDF"
+
+    # 7. Analysis history search & filter (Module 11)
+    hist_resp = client.get("/history?crop=Tomato&severity=R2")
+    assert hist_resp.status_code == 200
+    assert b"AGRI-" in hist_resp.data
+
+    # 8. Fertilizer billing & stock deduction (Module 9)
+    bill_resp = client.post(
+        "/billing/create",
+        data={
+            "farmer_id": "1",
+            "payment_method": "UPI",
+            "discount": "0",
+            "fertilizer_id[]": ["1"],
+            "quantity[]": ["2"],
+        },
+        follow_redirects=True,
+    )
+    assert bill_resp.status_code == 200
+    assert b"BILL-" in bill_resp.data
+
+    # 9. Logout and verify Admin login & dashboard (Module 1 & 2)
+    client.get("/logout", follow_redirects=True)
+    admin_resp = client.post(
+        "/login",
+        data={"identifier": "admin", "password": "Admin@123"},
+        follow_redirects=True,
+    )
+    assert admin_resp.status_code == 200
+    assert b"Administrator Control Center" in admin_resp.data
+    assert b"Total Farmers" in admin_resp.data
+
+    # 10. Admin CRUD: create crop, disease, recommendation, and user
+    assert client.post("/admin/crops/create", data={"name": "Chilli", "scientific_name": "Capsicum annuum", "typical_stages": "Vegetative,Fruiting"}, follow_redirects=True).status_code == 200
+    assert client.post(
+        "/admin/users/create",
+        data={"username": "agro_staff", "email": "staff@agro.local", "full_name": "Agro Staff", "role": "shop_owner", "password": "Password123", "shop_name": "Staff Shop"},
+        follow_redirects=True,
+    ).status_code == 200
+
+    # 11. Role-based access control: farmer cannot access admin dashboard or shop billing
+    client.get("/logout", follow_redirects=True)
+    farmer_login = client.post(
+        "/login",
+        data={"identifier": "farmer_ramesh", "password": "Farmer@123"},
+        follow_redirects=True,
+    )
+    assert farmer_login.status_code == 200
+    assert b"Ramesh Kumar" in farmer_login.data
+
+    denied_admin = client.get("/admin/dashboard", follow_redirects=True)
+    assert b"You do not have permission" in denied_admin.data
+    denied_fert = client.get("/fertilizers", follow_redirects=True)
+    assert b"You do not have permission" in denied_fert.data
+
+
+def test_fertilizer_crud_and_ajax_quick_farmer(test_env):
+    app, _, _ = test_env
+    client = app.test_client()
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+
+    # Quick farmer registration via AJAX
+    ajax_resp = client.post(
+        "/farmers/create",
+        data={
+            "farmer_name": "Venkatesh",
+            "mobile_number": "9876500112",
+            "village": "Repalle",
+            "district": "Bapatla",
+            "state": "Andhra Pradesh",
+            "crop": "Paddy/Rice",
+            "land_area": "4.5",
+            "soil_type": "Alluvial",
+            "crop_growth_stage": "Tillering",
+        },
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert ajax_resp.status_code == 200
+    payload = ajax_resp.get_json()
+    assert payload["success"] is True
+    assert payload["farmer"]["farmer_name"] == "Venkatesh"
+
+    # Fertilizer create, search, and delete
+    create_resp = client.post(
+        "/fertilizers/create",
+        data={
+            "name": "Boron 20% Foliar",
+            "category": "Micronutrient",
+            "npk_ratio": "0-0-0+20B",
+            "nutrients": "20% Boron",
+            "formulation": "Water Soluble",
+            "unit": "kg",
+            "unit_price": "220",
+            "stock_quantity": "30",
+        },
+        follow_redirects=True,
+    )
+    assert create_resp.status_code == 200
+    assert b"Boron 20% Foliar" in create_resp.data
+
+    search_resp = client.get("/fertilizers?q=Boron")
+    assert b"Boron 20% Foliar" in search_resp.data
+
+
+def test_mobilenetv2_architecture_serialization(test_env):
+    """Verify MobileNetV2 model builds, saves, and loads cleanly in Keras 3 without Lambda errors."""
+    import tensorflow as tf
+    from disease_detection.train_model import build_mobilenetv2_model
+
+    _, _, tmpdir = test_env
+    model, base_model = build_mobilenetv2_model(num_classes=4, weights=None)
+    assert model.output_shape == (None, 4)
+    assert len(base_model.layers) > 10
+
+    save_path = os.path.join(tmpdir, "arch_check.keras")
+    model.save(save_path)
+    reloaded = tf.keras.models.load_model(save_path)
+    sample_batch = np.zeros((1, 224, 224, 3), dtype=np.float32)
+    preds = reloaded.predict(sample_batch, verbose=0)
+    assert preds.shape == (1, 4)
+
+

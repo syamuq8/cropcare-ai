@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Fertilizer Shop &amp; Billing — AgriVision AI{% endblock %}
+{% block page_title %}Fertilizer Inventory &amp; Customer Billing{% endblock %}
+{% block page_subtitle %}Manage Shop Stock, Update Prices, Search Products &amp; Generate Farmer Invoices{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <!-- Customer Bill Generator -->
+  <div class="col-lg-7">
+    <div class="agri-card p-4 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-receipt-cutoff me-2"></i>Generate Customer Bill</h6>
+      <form method="POST" action="{{ url_for('create_bill') }}">
+        {% if preselect_analysis %}
+        <input type="hidden" name="analysis_id" value="{{ preselect_analysis }}">
+        {% endif %}
+        <div class="row g-2 mb-3">
+          <div class="col-md-7">
+            <label class="small fw-semibold">Farmer *</label>
+            <select name="farmer_id" class="form-select form-select-sm" required>
+              <option value="">-- Select Farmer --</option>
+              {% for f in farmers %}
+              <option value="{{ f.id }}" {% if preselect_farmer == f.id %}selected{% endif %}>
+                {{ f.farmer_name }} ({{ f.village }} - {{ f.mobile_number }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="small fw-semibold">Payment Method</label>
+            <select name="payment_method" class="form-select form-select-sm">
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Card">Card</option>
+              <option value="Credit">Shop Credit</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive mb-2">
+          <table class="table table-sm align-middle">
+            <thead class="table-light">
+              <tr><th>Product</th><th style="width:95px;">Qty</th><th>Unit Price</th><th>Line Total</th><th></th></tr>
+            </thead>
+            <tbody id="billingItemsBody">
+              <tr>
+                <td>
+                  <select name="fertilizer_id[]" class="form-select form-select-sm bill-fert-select" required>
+                    {% for item in inventory %}
+                    <option value="{{ item.fertilizer_id }}" data-price="{{ item.selling_price }}">
+                      {{ item.name }} (Stock: {{ item.stock_quantity }} {{ item.unit }})
+                    </option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td><input type="number" step="0.5" min="0.5" name="quantity[]" value="1" class="form-control form-control-sm bill-qty-input" required></td>
+                <td class="bill-unit-price small">₹0.00</td>
+                <td class="bill-line-total fw-semibold small">₹0.00</td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger remove-bill-row"><i class="bi bi-x"></i></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <button type="button" id="addBillRowBtn" class="btn btn-sm btn-outline-agri mb-3">
+          <i class="bi bi-plus me-1"></i>Add Product Line
+        </button>
+
+        <div class="row g-2 align-items-center bg-light p-3 rounded-3">
+          <div class="col-md-4">
+            <label class="small fw-semibold">Discount (₹)</label>
+            <input type="number" step="0.5" min="0" name="discount" id="billDiscountInput" value="0" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-8 text-md-end small">
+            <div>Subtotal: <strong id="billSubtotalDisplay">₹0.00</strong> | GST (5%): <strong id="billGstDisplay">₹0.00</strong></div>
+            <div class="fs-5 fw-bold text-success mt-1">Grand Total: <span id="billTotalDisplay">₹0.00</span></div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-agri w-100 mt-3">
+          <i class="bi bi-check2-circle me-1"></i>Issue Bill &amp; Deduct Stock
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add New Fertilizer Product -->
+  <div class="col-lg-5">
+    <div class="agri-card p-4 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-plus-square me-2"></i>Add Fertilizer to Catalog</h6>
+      <form method="POST" action="{{ url_for('fertilizer_create') }}" class="row g-2">
+        <div class="col-12">
+          <label class="small fw-semibold">Fertilizer Name *</label>
+          <input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Boronated Calcium Nitrate">
+        </div>
+        <div class="col-6">
+          <label class="small fw-semibold">Category *</label>
+          <select name="category" class="form-select form-select-sm" required>
+            <option>NPK Complex</option><option>Potassic</option><option>Nitrogenous</option>
+            <option>Phosphatic</option><option>Micronutrient</option><option>Secondary Nutrient</option><option>Organic Amendment</option>
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="small fw-semibold">NPK Ratio *</label>
+          <input type="text" name="npk_ratio" class="form-control form-control-sm" required placeholder="e.g. 19-19-19">
+        </div>
+        <div class="col-12">
+          <label class="small fw-semibold">Nutrient Composition *</label>
+          <input type="text" name="nutrients" class="form-control form-control-sm" required placeholder="e.g. 19% N, 19% P2O5, 19% K2O">
+        </div>
+        <div class="col-4">
+          <label class="small fw-semibold">Formulation</label>
+          <select name="formulation" class="form-select form-select-sm">
+            <option>Granular</option><option>Water Soluble</option><option>Liquid</option><option>Powder</option>
+          </select>
+        </div>
+        <div class="col-4">
+          <label class="small fw-semibold">Unit</label>
+          <input type="text" name="unit" class="form-control form-control-sm" value="kg">
+        </div>
+        <div class="col-4">
+          <label class="small fw-semibold">Base Price (₹)</label>
+          <input type="number" step="0.5" min="0" name="unit_price" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-6">
+          <label class="small fw-semibold">Initial Stock</label>
+          <input type="number" step="0.5" min="0" name="stock_quantity" class="form-control form-control-sm" value="50">
+        </div>
+        <div class="col-6">
+          <label class="small fw-semibold">Selling Price (₹)</label>
+          <input type="number" step="0.5" min="0" name="selling_price" class="form-control form-control-sm" placeholder="Optional">
+        </div>
+        <div class="col-12 mt-2">
+          <button type="submit" class="btn btn-agri btn-sm w-100">Add Fertilizer Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Shop Inventory Table -->
+<div class="agri-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold text-success-emphasis mb-0">Shop Fertilizer Inventory ({{ inventory|length }})</h6>
+    <form method="GET" action="{{ url_for('fertilizer_management') }}" class="d-flex gap-2">
+      <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search product, NPK, category...">
+      <button type="submit" class="btn btn-sm btn-agri"><i class="bi bi-search"></i></button>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover table-agri mb-0">
+      <thead>
+        <tr><th>Fertilizer</th><th>Category &amp; NPK</th><th>Quick Stock &amp; Price Update</th><th>Status</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for item in inventory %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ item.name }}</div>
+            <div class="small text-muted">{{ item.nutrients }} ({{ item.formulation }})</div>
+          </td>
+          <td>
+            <span class="badge bg-success-subtle text-success-emphasis">{{ item.category }}</span>
+            <div class="small mt-1"><code>{{ item.npk_ratio }}</code></div>
+          </td>
+          <td>
+            {% if item.inventory_id %}
+            <form method="POST" action="{{ url_for('inventory_quick_update', inventory_id=item.inventory_id) }}" class="d-flex gap-1 align-items-center">
+              <input type="number" step="0.5" min="0" name="stock_quantity" value="{{ item.stock_quantity }}" class="form-control form-control-sm" style="width:85px;" title="Stock">
+              <span class="small text-muted">{{ item.unit }}</span>
+              <input type="number" step="0.5" min="0" name="selling_price" value="{{ item.selling_price }}" class="form-control form-control-sm" style="width:85px;" title="Selling Price ₹">
+              <button type="submit" class="btn btn-sm btn-outline-agri" title="Save Stock/Price"><i class="bi bi-check-lg"></i></button>
+            </form>
+            {% else %}
+            <span class="small text-muted">Not stocked</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.stock_quantity <= 0 %}
+            <span class="badge bg-danger">Out of Stock</span>
+            {% elif item.stock_quantity <= item.reorder_level %}
+            <span class="badge bg-warning text-dark">Low Stock</span>
+            {% else %}
+            <span class="badge bg-success">In Stock</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-1">
+              <button class="btn btn-sm btn-outline-agri" data-bs-toggle="modal" data-bs-target="#editFertModal{{ item.fertilizer_id }}"><i class="bi bi-pencil"></i></button>
+              <form method="POST" action="{{ url_for('fertilizer_remove', fertilizer_id=item.fertilizer_id) }}" onsubmit="return confirm('Delete {{ item.name }}?');">
+                <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash"></i></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Edit Fertilizer Modal -->
+        <div class="modal fade" id="editFertModal{{ item.fertilizer_id }}" tabindex="-1">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form method="POST" action="{{ url_for('fertilizer_update', fertilizer_id=item.fertilizer_id) }}">
+                <div class="modal-header bg-success-subtle">
+                  <h6 class="modal-title fw-bold">Edit Fertilizer — {{ item.name }}</h6>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                  <div class="col-12"><label class="small">Name</label><input name="name" class="form-control form-control-sm" value="{{ item.name }}" required></div>
+                  <div class="col-6"><label class="small">Category</label><input name="category" class="form-control form-control-sm" value="{{ item.category }}" required></div>
+                  <div class="col-6"><label class="small">NPK Ratio</label><input name="npk_ratio" class="form-control form-control-sm" value="{{ item.npk_ratio }}" required></div>
+                  <div class="col-12"><label class="small">Nutrients</label><input name="nutrients" class="form-control form-control-sm" value="{{ item.nutrients }}" required></div>
+                  <div class="col-4"><label class="small">Formulation</label><input name="formulation" class="form-control form-control-sm" value="{{ item.formulation }}"></div>
+                  <div class="col-4"><label class="small">Unit</label><input name="unit" class="form-control form-control-sm" value="{{ item.unit }}"></div>
+                  <div class="col-4"><label class="small">Unit Price</label><input type="number" step="0.5" name="unit_price" class="form-control form-control-sm" value="{{ item.unit_price }}" required></div>
+                  <div class="col-6"><label class="small">Stock Qty</label><input type="number" step="0.5" name="stock_quantity" class="form-control form-control-sm" value="{{ item.stock_quantity }}"></div>
+                  <div class="col-6"><label class="small">Selling Price</label><input type="number" step="0.5" name="selling_price" class="form-control form-control-sm" value="{{ item.selling_price }}"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                  <button type="submit" class="btn btn-sm btn-agri">Update</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Purchase History -->
+<div class="agri-card p-4">
+  <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-clock-history me-2"></i>Customer Purchase History</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-agri mb-0">
+      <thead><tr><th>Bill #</th><th>Farmer</th><th>Items Sold</th><th>Payment</th><th>Total (incl. GST)</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for s in sales %}
+        <tr>
+          <td class="fw-semibold">{{ s.bill_number }}</td>
+          <td>{{ s.farmer_name }} <span class="small text-muted">({{ s.village }})</span></td>
+          <td class="small">
+            {% for it in s['items'] %}
+            <div>{{ it.fertilizer_name }} × {{ it.quantity }} {{ it.unit }} (₹{{ "%.2f"|format(it.line_total) }})</div>
+            {% endfor %}
+          </td>
+          <td><span class="badge bg-light text-dark border">{{ s.payment_method }}</span></td>
+          <td class="fw-bold text-success">₹{{ "%.2f"|format(s.total_amount) }}</td>
+          <td class="small text-muted">{{ s.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No bills generated yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

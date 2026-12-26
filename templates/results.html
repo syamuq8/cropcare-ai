@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block title %}Diagnostic Results {{ analysis.analysis_code }} — AgriVision AI{% endblock %}
+{% block page_title %}Diagnostic Report: {{ analysis.analysis_code }}{% endblock %}
+{% block page_subtitle %}Farmer: {{ analysis.farmer_name }} ({{ analysis.village }}, {{ analysis.district }}) | Crop: {{ analysis.selected_crop }}{% endblock %}
+
+{% block content %}
+{% set rec = analysis.recommendation %}
+{% set sev_proto = rec.severity_protocol %}
+{% set nutrient = rec.nutrient_management %}
+{% set dm = rec.disease_management %}
+
+<!-- Action Toolbar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge-severity badge-{{ analysis.severity_category|lower }}">
+      <i class="bi bi-thermometer-high"></i> {{ analysis.severity_category }} — {{ analysis.severity_label }} ({{ analysis.severity_percentage }}%)
+    </span>
+    <span class="small text-muted"><i class="bi bi-clock me-1"></i>{{ analysis.created_at }}</span>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('download_report', analysis_id=analysis.id) }}" class="btn btn-agri btn-sm">
+      <i class="bi bi-file-earmark-pdf-fill me-1"></i>Download PDF Report
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-outline-agri btn-sm">
+      <i class="bi bi-printer-fill me-1"></i>Print Report
+    </button>
+    {% if current_user.role in ('shop_owner', 'admin') %}
+    <a href="{{ url_for('fertilizer_management', farmer_id=analysis.farmer_id, analysis_id=analysis.id) }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-receipt me-1"></i>Create Shop Bill
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Top Summary Row: AI Classification + Separate Severity Result -->
+<div class="row g-4 mb-4">
+  <!-- Module 6: Disease Classification Result -->
+  <div class="col-lg-6">
+    <div class="agri-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-cpu me-2"></i>AI Disease Detection</h6>
+        {% if analysis.model_status == 'trained' %}
+        <span class="badge bg-success">MobileNetV2 Trained</span>
+        {% else %}
+        <span class="badge bg-warning text-dark">Model Untrained</span>
+        {% endif %}
+      </div>
+
+      {% if analysis.model_status == 'trained' and analysis.predicted_disease %}
+      <div class="row g-3 align-items-center">
+        <div class="col-sm-7">
+          <div class="small text-muted">Identified Crop</div>
+          <div class="fw-bold fs-5 mb-2">{{ analysis.predicted_crop }}</div>
+          <div class="small text-muted">Predicted Condition</div>
+          <div class="fw-bold fs-4 {% if analysis.is_healthy %}text-success{% else %}text-danger{% endif %} mb-2">
+            {{ analysis.predicted_disease }}
+          </div>
+          <div class="small text-muted">Prediction Confidence</div>
+          <div class="fw-bold fs-5 text-success-emphasis">{{ "%.2f"|format(analysis.confidence_score or 0) }}%</div>
+        </div>
+        <div class="col-sm-5">
+          <canvas id="topPredictionsChart" height="155"></canvas>
+        </div>
+      </div>
+      {% else %}
+      <div class="alert alert-warning border-0 small mb-3">
+        <strong>Honest Model Status:</strong> No trained MobileNetV2 weights exist in <code>models/</code> yet.
+        Disease classification and confidence are intentionally omitted rather than fabricated.
+        {% if rec.disease and 'Unclassified' not in rec.disease %}
+        <div class="mt-2"><strong>Manual Field Observation Used for Advisory:</strong> {{ rec.disease }}</div>
+        {% endif %}
+      </div>
+      <div class="row g-2 small">
+        <div class="col-6 p-2 bg-light rounded"><strong>Selected Crop:</strong> {{ analysis.selected_crop }}</div>
+        <div class="col-6 p-2 bg-light rounded"><strong>Growth Stage:</strong> {{ analysis.crop_growth_stage }}</div>
+        <div class="col-6 p-2 bg-light rounded"><strong>Soil Type:</strong> {{ analysis.soil_type }}</div>
+        <div class="col-6 p-2 bg-light rounded"><strong>Land Area:</strong> {{ analysis.land_area }} {{ analysis.land_unit }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Module 7: Separate Severity Analysis Result -->
+  <div class="col-lg-6">
+    <div class="agri-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-pie-chart-fill me-2"></i>Disease Severity Analysis (OpenCV)</h6>
+        <span class="badge-severity badge-{{ analysis.severity_category|lower }}">{{ analysis.severity_category }} — {{ analysis.severity_label }}</span>
+      </div>
+
+      <div class="row align-items-center g-3">
+        <div class="col-sm-5 text-center">
+          <canvas id="severityAreaChart" height="165"></canvas>
+        </div>
+        <div class="col-sm-7">
+          <div class="mb-2">
+            <div class="d-flex justify-content-between small fw-semibold mb-1">
+              <span>Disease Severity Percentage</span>
+              <span>{{ analysis.severity_percentage }}%</span>
+            </div>
+            <div class="progress" style="height: 12px; border-radius: 999px;">
+              <div class="progress-bar {% if analysis.severity_category == 'R1' %}bg-success{% elif analysis.severity_category == 'R2' %}bg-warning{% elif analysis.severity_category == 'R3' %}bg-orange{% else %}bg-danger{% endif %}"
+                   style="width: {{ analysis.severity_percentage }}%; {% if analysis.severity_category == 'R3' %}background-color:#f97316;{% endif %}"></div>
+            </div>
+          </div>
+          <div class="row g-2 small mt-2">
+            <div class="col-12 p-2 bg-light rounded d-flex justify-content-between">
+              <span>Total Leaf Area:</span><strong>{{ "{:,}".format(analysis.total_leaf_area_px) }} px</strong>
+            </div>
+            <div class="col-12 p-2 bg-danger-subtle rounded d-flex justify-content-between text-danger-emphasis">
+              <span>Infected Leaf Area:</span><strong>{{ "{:,}".format(analysis.infected_leaf_area_px) }} px</strong>
+            </div>
+            <div class="col-12 p-2 bg-success-subtle rounded d-flex justify-content-between text-success-emphasis">
+              <span>Healthy Leaf Area:</span><strong>{{ "{:,}".format(analysis.healthy_leaf_area_px) }} px</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Module 5 & 7: Computer Vision Stage Gallery -->
+<div class="agri-card p-4 mb-4">
+  <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-images me-2"></i>Image Preprocessing &amp; Segmentation Visuals</h6>
+  <div class="row g-3">
+    <div class="col-sm-6 col-lg-3">
+      <div class="vision-panel">
+        <img src="{{ to_media_url(analysis.original_image_path) }}" alt="Original Leaf">
+        <div class="vision-caption">1. Original Uploaded Image</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="vision-panel">
+        <img src="{{ to_media_url(analysis.preprocessed_image_path) }}" alt="Preprocessed Enhanced Leaf">
+        <div class="vision-caption">2. Denoised &amp; CLAHE Enhanced</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="vision-panel">
+        <img src="{{ to_media_url(analysis.segmented_leaf_path) }}" alt="Segmented Leaf">
+        <div class="vision-caption">3. Segmented Leaf Boundary</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="vision-panel">
+        <img src="{{ to_media_url(analysis.highlighted_disease_path) }}" alt="Highlighted Diseased Area">
+        <div class="vision-caption">4. Highlighted Infected Region</div>
+      </div>
+    </div>
+  </div>
+  {% if analysis.grayscale_image_path %}
+  <div class="mt-3">
+    <a class="small fw-semibold text-success text-decoration-none" data-bs-toggle="collapse" href="#grayscalePreviewCollapse">
+      <i class="bi bi-eye me-1"></i>View Grayscale Conversion Output
+    </a>
+    <div class="collapse mt-2" id="grayscalePreviewCollapse">
+      <img src="{{ to_media_url(analysis.grayscale_image_path) }}" alt="Grayscale Image" class="rounded border" style="max-height:180px;">
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Module 8: Separated Disease Treatment & Nutrient/Fertilizer Recommendations -->
+<div class="alert {% if analysis.severity_category == 'R4' %}alert-danger{% elif analysis.severity_category in ('R2','R3') %}alert-warning{% else %}alert-success{% endif %} border-0 shadow-sm rounded-4 p-3 mb-4">
+  <div class="d-flex gap-3 align-items-start">
+    <i class="bi bi-shield-exclamation fs-3"></i>
+    <div>
+      <h6 class="fw-bold mb-1">{{ sev_proto.title }}</h6>
+      <p class="small mb-1">{{ sev_proto.action_summary }}</p>
+      <div class="small fst-italic">{{ rec.agronomic_notice }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Nutrient & Fertilizer Guidance -->
+  <div class="col-lg-6">
+    <div class="agri-card p-4 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-droplet-half me-2"></i>Nutrient &amp; Fertilizer Guidance</h6>
+      <p class="small"><strong>Agronomic Rationale:</strong> {{ nutrient.rationale }}</p>
+      <p class="small"><strong>Application Guidance:</strong> {{ nutrient.application_guidance }}</p>
+      <p class="small"><strong>Quantity Guideline:</strong> {{ nutrient.recommended_quantity_note }}</p>
+
+      {% if nutrient.soil_and_stage_notes %}
+      <div class="p-3 bg-light rounded-3 small mb-3">
+        <div class="fw-bold text-success-emphasis mb-1">Soil &amp; Growth Stage Context</div>
+        <ul class="mb-0 ps-3">
+          {% for note in nutrient.soil_and_stage_notes %}
+          <li>{{ note }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <h6 class="small fw-bold text-uppercase text-muted mt-3 mb-2">Available Shop Products Matching Guidance</h6>
+      {% if nutrient.recommended_products %}
+      <div class="list-group list-group-flush border rounded-3">
+        {% for prod in nutrient.recommended_products %}
+        <div class="list-group-item d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold">{{ prod.name }}</div>
+            <div class="small text-muted">{{ prod.category }} | NPK: <code>{{ prod.npk_ratio }}</code></div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold text-success">₹{{ "%.2f"|format(prod.selling_price) }}/{{ prod.unit }}</div>
+            {% if prod.in_stock %}
+            <span class="badge bg-success-subtle text-success">In Stock ({{ prod.stock_quantity }} {{ prod.unit }})</span>
+            {% else %}
+            <span class="badge bg-danger-subtle text-danger">Out of Stock</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="alert alert-secondary small mb-0">
+        No chemical fertilizer purchase recommended for this condition/severity tier. Focus on disease containment and expert verification first.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Disease Management & Safety -->
+  <div class="col-lg-6">
+    <div class="agri-card p-4 h-100">
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bandaid me-2"></i>Disease Management &amp; Safety Guidance</h6>
+      <p class="small"><strong>Disease Control Advice:</strong> {{ dm.advice }}</p>
+      <div class="fw-semibold small mb-1">Recommended Severity-Tier Action Steps:</div>
+      <ul class="small ps-3 mb-3">
+        {% for step in dm.severity_steps %}
+        <li class="mb-1">{{ step }}</li>
+        {% endfor %}
+      </ul>
+      <div class="p-3 bg-warning-subtle rounded-3 small mb-3">
+        <strong><i class="bi bi-exclamation-octagon me-1"></i>Safety Precautions:</strong>
+        {{ dm.safety_precautions }}
+      </div>
+      <div class="small text-muted">
+        <strong>Verified Reference:</strong> {{ rec.source_reference }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  new Chart(document.getElementById('severityAreaChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Infected Area', 'Healthy Area'],
+      datasets: [{
+        data: [{{ analysis.infected_leaf_area_px }}, {{ analysis.healthy_leaf_area_px }}],
+        backgroundColor: ['#dc2626', '#22c55e'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      cutout: '66%',
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+
+  {% if analysis.model_status == 'trained' and analysis.top_predictions %}
+  const topPreds = {{ analysis.top_predictions | tojson }};
+  new Chart(document.getElementById('topPredictionsChart'), {
+    type: 'bar',
+    data: {
+      labels: topPreds.map(p => p.disease),
+      datasets: [{ label: 'Confidence (%)', data: topPreds.map(p => p.confidence), backgroundColor: '#1b5e20', borderRadius: 6 }]
+    },
+    options: {
+      indexAxis: 'y',
+      scales: { x: { beginAtZero: true, max: 100 } },
+      plugins: { legend: { display: false } }
+    }
+  });
+  {% endif %}
+</script>
+{% endblock %}

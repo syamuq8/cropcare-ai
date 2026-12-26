@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Register — AgriVision AI{% endblock %}
+
+{% block auth_content %}
+<div class="auth-bg">
+  <div class="auth-card row g-0" style="max-width: 1020px;">
+    <div class="col-lg-4 auth-hero">
+      <div>
+        <div class="d-flex align-items-center gap-2 mb-4">
+          <div class="brand-icon"><i class="bi bi-flower1"></i></div>
+          <span class="fw-bold fs-5">AgriVision AI</span>
+        </div>
+        <h3 class="fw-bold mb-3">Create Your Account</h3>
+        <p class="small text-white-75">
+          Register as a Fertilizer Shop Owner to manage farmers, scan leaves, calculate severity, and issue bills — or register as a Farmer to track your crop diagnostics.
+        </p>
+      </div>
+      <div class="small text-white-50">
+        Already registered? <a href="{{ url_for('login') }}" class="text-white fw-semibold">Sign in here</a>
+      </div>
+    </div>
+
+    <div class="col-lg-8 p-4 p-md-5">
+      <h4 class="fw-bold text-success-emphasis mb-3">Account Registration</h4>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="POST" action="{{ url_for('register') }}">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Account Role</label>
+            <select name="role" id="registerRoleSelect" class="form-select" required>
+              <option value="shop_owner">Fertilizer Shop Owner</option>
+              <option value="farmer">Farmer</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Full Name</label>
+            <input type="text" name="full_name" class="form-control" required placeholder="e.g. Kiran Agro Enterprises">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Username</label>
+            <input type="text" name="username" class="form-control" required placeholder="unique_username">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Email Address</label>
+            <input type="email" name="email" class="form-control" required placeholder="name@example.com">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Mobile Number</label>
+            <input type="text" name="phone" class="form-control" required placeholder="10-digit mobile">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Password (min 6 chars)</label>
+            <input type="password" name="password" class="form-control" minlength="6" required>
+          </div>
+        </div>
+
+        <hr class="my-3">
+
+        <!-- Shop Owner Fields -->
+        <div id="shopOwnerFields" class="row g-3">
+          <div class="col-12"><div class="small fw-bold text-success text-uppercase">Shop Profile Details</div></div>
+          <div class="col-md-6">
+            <label class="form-label">Shop Name</label>
+            <input type="text" name="shop_name" class="form-control" placeholder="e.g. Sri Sai Fertilizer Kendra">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Fertilizer License No.</label>
+            <input type="text" name="license_number" class="form-control" placeholder="Optional">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">District</label>
+            <input type="text" name="district" class="form-control" placeholder="District">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">State</label>
+            <input type="text" name="state" class="form-control" placeholder="State">
+          </div>
+        </div>
+
+        <!-- Farmer Fields -->
+        <div id="farmerFields" class="row g-3 d-none">
+          <div class="col-12"><div class="small fw-bold text-success text-uppercase">Farm Profile Details</div></div>
+          <div class="col-md-4">
+            <label class="form-label">Village</label>
+            <input type="text" name="village" class="form-control" placeholder="Village">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Primary Crop</label>
+            <select name="crop" class="form-select">
+              {% for c in supported_crops %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Land Area (Acres)</label>
+            <input type="number" step="0.1" min="0.1" name="land_area" class="form-control" value="2.0">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Soil Type</label>
+            <select name="soil_type" class="form-select">
+              {% for s in soil_types %}
+              <option value="{{ s }}">{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Growth Stage</label>
+            <select name="crop_growth_stage" class="form-select">
+              {% for g in growth_stages %}
+              <option value="{{ g }}">{{ g }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-agri w-100 mt-4 py-2">
+          <i class="bi bi-person-plus me-2"></i>Register Account
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById('registerRoleSelect').addEventListener('change', function () {
+    const isFarmer = this.value === 'farmer';
+    document.getElementById('shopOwnerFields').classList.toggle('d-none', isFarmer);
+    document.getElementById('farmerFields').classList.toggle('d-none', !isFarmer);
+  });
+</script>
+{% endblock %}

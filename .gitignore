@@ -1,0 +1,28 @@
+# Environments & Vercel local secrets
+.vercel
+.env
+.env*
+!.env.example
+
+# Python virtual environments & caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local SQLite database & runtime uploads/reports
+database/*.db
+database/*.db-*
+uploads/*
+!uploads/.gitkeep
+generated_reports/*
+!generated_reports/.gitkeep
+
+# Local datasets (keep directory placeholders only)
+datasets/train/*
+!datasets/train/.gitkeep
+datasets/validation/*
+!datasets/validation/.gitkeep
+datasets/test/*
+!datasets/test/.gitkeep

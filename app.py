@@ -1,0 +1,922 @@
+"""Main Flask web application for AI-Based Plant Disease Detection, Severity Analysis & Fertilizer Recommendation."""
+
+import os
+import json
+import uuid
+from datetime import datetime
+from functools import wraps
+
+from flask import (
+    Flask,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+    session,
+    url_for,
+)
+from werkzeug.utils import secure_filename
+
+from config import Config
+from database.db import init_db
+from database.models import (
+    authenticate_user,
+    create_crop,
+    create_disease,
+    create_farmer,
+    create_fertilizer,
+    create_recommendation_rule,
+    create_sale_bill,
+    create_user_account,
+    delete_farmer,
+    delete_fertilizer,
+    delete_user,
+    get_analysis_by_id,
+    get_dashboard_analytics,
+    get_default_shop_owner,
+    get_farmer_by_id,
+    get_farmer_by_user_id,
+    get_user_by_id,
+    list_analysis_history,
+    list_crops,
+    list_diseases,
+    list_farmers,
+    list_fertilizers,
+    list_recommendations_admin,
+    list_sales_history,
+    list_shop_inventory,
+    list_users,
+    save_disease_analysis,
+    toggle_user_status,
+    update_analysis_pdf_path,
+    update_farmer,
+    update_fertilizer_and_inventory,
+    update_inventory_stock_price,
+)
+from disease_detection.dataset_setup import inspect_dataset_directories
+from disease_detection.predict import get_model_status, predict_plant_disease
+from disease_detection.preprocessing import preprocess_leaf_image
+from fertilizer_recommendation.recommendation import generate_recommendation
+from reports.pdf_generator import generate_analysis_pdf
+from severity_detection.severity import analyze_disease_severity
+
+
+SOIL_TYPES = [
+    "Red Loamy",
+    "Black Cotton",
+    "Clay Loam",
+    "Sandy Loam",
+    "Alluvial",
+    "Laterite",
+]
+
+GROWTH_STAGES = [
+    "Seedling",
+    "Vegetative",
+    "Tillering",
+    "Flowering",
+    "Fruiting",
+    "Grain Filling",
+    "Bunch Development",
+    "Maturity",
+]
+
+
+def create_app(test_config=None):
+    """Application factory creating and configuring the Flask instance."""
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if test_config:
+        app.config.update(test_config)
+
+    Config.ensure_directories()
+    init_db(app.config.get("DATABASE_PATH"))
+
+    @app.before_request
+    def ensure_runtime_ready():
+        """Ensure writable dirs & SQLite DB stay initialized across ephemeral serverless instances."""
+        db_path = app.config.get("DATABASE_PATH")
+        for d in (
+            app.config.get("UPLOAD_FOLDER"),
+            app.config.get("PROCESSED_FOLDER"),
+            app.config.get("SEGMENTATION_FOLDER"),
+            app.config.get("REPORT_FOLDER"),
+        ):
+            if d:
+                os.makedirs(d, exist_ok=True)
+        if db_path and not os.path.isfile(db_path):
+            init_db(db_path)
+
+    # ------------------------------------------------------------------
+    # Helpers & Context Processors
+    # ------------------------------------------------------------------
+
+    def to_media_url(abs_path):
+        """Convert an absolute path inside uploads/ or models/ into a safe Flask media URL."""
+        if not abs_path:
+            return None
+        abs_norm = os.path.abspath(abs_path)
+        upload_root = os.path.abspath(app.config["UPLOAD_FOLDER"])
+        model_root = os.path.abspath(app.config["MODEL_DIR"])
+        if abs_norm.startswith(upload_root):
+            rel = os.path.relpath(abs_norm, upload_root).replace("\\", "/")
+            return url_for("serve_media", category="uploads", subpath=rel)
+        if abs_norm.startswith(model_root):
+            rel = os.path.relpath(abs_norm, model_root).replace("\\", "/")
+            return url_for("serve_media", category="models", subpath=rel)
+        return None
+
+    @app.context_processor
+    def inject_global_context():
+        user = None
+        if session.get("user_id"):
+            user = get_user_by_id(session["user_id"], db_path=app.config.get("DATABASE_PATH"))
+            if not user:
+                session.clear()
+        return {
+            "current_user": user,
+            "model_status": get_model_status(),
+            "supported_crops": app.config["SUPPORTED_CROPS"],
+            "soil_types": SOIL_TYPES,
+            "growth_stages": GROWTH_STAGES,
+            "to_media_url": to_media_url,
+            "is_vercel": Config.IS_VERCEL,
+        }
+
+    def login_required(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not session.get("user_id"):
+                flash("Please sign in to access this page.", "warning")
+                return redirect(url_for("login", next=request.path))
+            user = get_user_by_id(session["user_id"], db_path=app.config.get("DATABASE_PATH"))
+            if not user:
+                session.clear()
+                flash("Session expired or server instance reset. Please sign in again.", "warning")
+                return redirect(url_for("login"))
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    def role_required(*roles):
+        def decorator(fn):
+            @wraps(fn)
+            def wrapper(*args, **kwargs):
+                if not session.get("user_id"):
+                    flash("Please sign in to continue.", "warning")
+                    return redirect(url_for("login"))
+                if session.get("role") not in roles:
+                    flash("You do not have permission to access that section.", "danger")
+                    return redirect(url_for("dashboard_redirect"))
+                return fn(*args, **kwargs)
+
+            return wrapper
+
+        return decorator
+
+    def _allowed_extension(filename):
+        return (
+            "." in filename
+            and filename.rsplit(".", 1)[1].lower() in app.config["ALLOWED_EXTENSIONS"]
+        )
+
+    def _active_shop_owner_id():
+        db_path = app.config.get("DATABASE_PATH")
+        if session.get("role") == "shop_owner":
+            shop = get_default_shop_owner(user_id=session.get("user_id"), db_path=db_path)
+            if shop:
+                return shop["id"]
+        shop = get_default_shop_owner(db_path=db_path)
+        return shop["id"] if shop else None
+
+    # ------------------------------------------------------------------
+    # Authentication & Dashboard Routing (Module 1)
+    # ------------------------------------------------------------------
+
+    @app.route("/")
+    def index():
+        if session.get("user_id"):
+            return redirect(url_for("dashboard_redirect"))
+        return redirect(url_for("login"))
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if session.get("user_id"):
+            return redirect(url_for("dashboard_redirect"))
+        if request.method == "POST":
+            identifier = request.form.get("identifier", "").strip()
+            password = request.form.get("password", "")
+            try:
+                user = authenticate_user(identifier, password, db_path=app.config.get("DATABASE_PATH"))
+            except ValueError as exc:
+                flash(str(exc), "danger")
+                return render_template("login.html")
+
+            if not user:
+                flash("Invalid credentials or inactive account.", "danger")
+                return render_template("login.html")
+
+            session.clear()
+            session.permanent = True
+            session["user_id"] = user["id"]
+            session["username"] = user["username"]
+            session["full_name"] = user["full_name"]
+            session["role"] = user["role"]
+            session["shop_owner_id"] = user.get("shop_owner_id")
+            session["farmer_profile_id"] = user.get("farmer_profile_id")
+
+            flash(f"Welcome back, {user['full_name']}!", "success")
+            return redirect(url_for("dashboard_redirect"))
+
+        return render_template("login.html")
+
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if session.get("user_id"):
+            return redirect(url_for("dashboard_redirect"))
+        if request.method == "POST":
+            role = request.form.get("role", "shop_owner").strip()
+            if role not in ("shop_owner", "farmer"):
+                flash("Self-registration is available for Fertilizer Shop Owners and Farmers.", "danger")
+                return render_template("register.html")
+
+            try:
+                create_user_account(
+                    username=request.form.get("username"),
+                    email=request.form.get("email"),
+                    full_name=request.form.get("full_name"),
+                    password=request.form.get("password"),
+                    role=role,
+                    phone=request.form.get("phone"),
+                    shop_details={
+                        "shop_name": request.form.get("shop_name"),
+                        "license_number": request.form.get("license_number"),
+                        "address": request.form.get("address"),
+                        "district": request.form.get("district"),
+                        "state": request.form.get("state"),
+                        "gst_number": request.form.get("gst_number"),
+                    },
+                    farmer_details={
+                        "mobile_number": request.form.get("phone"),
+                        "village": request.form.get("village"),
+                        "district": request.form.get("district"),
+                        "state": request.form.get("state"),
+                        "crop": request.form.get("crop"),
+                        "land_area": request.form.get("land_area") or 2.0,
+                        "soil_type": request.form.get("soil_type"),
+                        "crop_growth_stage": request.form.get("crop_growth_stage"),
+                    },
+                    db_path=app.config.get("DATABASE_PATH"),
+                )
+                flash("Registration successful! Please sign in with your credentials.", "success")
+                return redirect(url_for("login"))
+            except ValueError as exc:
+                flash(str(exc), "danger")
+            except Exception as exc:
+                flash(f"Registration failed: {exc}", "danger")
+
+        return render_template("register.html")
+
+    @app.route("/logout")
+    def logout():
+        session.clear()
+        flash("You have been logged out securely.", "info")
+        return redirect(url_for("login"))
+
+    @app.route("/dashboard")
+    @login_required
+    def dashboard_redirect():
+        role = session.get("role")
+        if role == "admin":
+            return redirect(url_for("admin_dashboard"))
+        if role == "shop_owner":
+            return redirect(url_for("shop_dashboard"))
+        return redirect(url_for("farmer_dashboard"))
+
+    # ------------------------------------------------------------------
+    # Role Dashboards (Module 2 & Role Views)
+    # ------------------------------------------------------------------
+
+    @app.route("/admin/dashboard")
+    @role_required("admin")
+    def admin_dashboard():
+        db_path = app.config.get("DATABASE_PATH")
+        analytics = get_dashboard_analytics(db_path=db_path)
+        return render_template(
+            "admin_dashboard.html",
+            analytics=analytics,
+            users=list_users(db_path=db_path),
+            crops=list_crops(db_path=db_path),
+            diseases=list_diseases(db_path=db_path),
+            fertilizers=list_fertilizers(db_path=db_path),
+            recommendations=list_recommendations_admin(db_path=db_path),
+            inventory=list_shop_inventory(db_path=db_path),
+            dataset_info=inspect_dataset_directories(),
+        )
+
+    @app.route("/admin/users/create", methods=["POST"])
+    @role_required("admin")
+    def admin_create_user():
+        try:
+            create_user_account(
+                username=request.form.get("username"),
+                email=request.form.get("email"),
+                full_name=request.form.get("full_name"),
+                password=request.form.get("password"),
+                role=request.form.get("role", "shop_owner"),
+                phone=request.form.get("phone"),
+                shop_details={"shop_name": request.form.get("shop_name")},
+                db_path=app.config.get("DATABASE_PATH"),
+            )
+            flash("User account created successfully.", "success")
+        except Exception as exc:
+            flash(f"Could not create user: {exc}", "danger")
+        return redirect(url_for("admin_dashboard") + "#users-tab")
+
+    @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])
+    @role_required("admin")
+    def admin_toggle_user(user_id):
+        if user_id == session.get("user_id"):
+            flash("You cannot deactivate your own active admin account.", "warning")
+            return redirect(url_for("admin_dashboard"))
+        target = get_user_by_id(user_id, db_path=app.config.get("DATABASE_PATH"))
+        if target:
+            toggle_user_status(user_id, not bool(target["is_active"]), db_path=app.config.get("DATABASE_PATH"))
+            flash(f"Updated status for {target['username']}.", "success")
+        return redirect(url_for("admin_dashboard"))
+
+    @app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
+    @role_required("admin")
+    def admin_delete_user(user_id):
+        if user_id == session.get("user_id"):
+            flash("Cannot delete your own logged-in account.", "danger")
+            return redirect(url_for("admin_dashboard"))
+        delete_user(user_id, db_path=app.config.get("DATABASE_PATH"))
+        flash("User deleted.", "info")
+        return redirect(url_for("admin_dashboard"))
+
+    @app.route("/admin/crops/create", methods=["POST"])
+    @role_required("admin")
+    def admin_create_crop():
+        try:
+            create_crop(
+                name=request.form.get("name"),
+                scientific_name=request.form.get("scientific_name"),
+                typical_stages=request.form.get("typical_stages"),
+                description=request.form.get("description"),
+                db_path=app.config.get("DATABASE_PATH"),
+            )
+            flash("Crop added to catalog.", "success")
+        except Exception as exc:
+            flash(f"Could not add crop: {exc}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+    @app.route("/admin/diseases/create", methods=["POST"])
+    @role_required("admin")
+    def admin_create_disease():
+        try:
+            create_disease(
+                crop_id=int(request.form.get("crop_id")),
+                class_key=request.form.get("class_key"),
+                name=request.form.get("name"),
+                pathogen_type=request.form.get("pathogen_type"),
+                symptoms=request.form.get("symptoms"),
+                prevention_guidance=request.form.get("prevention_guidance"),
+                is_healthy=1 if request.form.get("is_healthy") == "1" else 0,
+                db_path=app.config.get("DATABASE_PATH"),
+            )
+            flash("Disease definition added.", "success")
+        except Exception as exc:
+            flash(f"Could not add disease: {exc}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+    @app.route("/admin/recommendations/create", methods=["POST"])
+    @role_required("admin")
+    def admin_create_recommendation():
+        try:
+            create_recommendation_rule(request.form.to_dict(), db_path=app.config.get("DATABASE_PATH"))
+            flash("Agronomic recommendation rule saved.", "success")
+        except Exception as exc:
+            flash(f"Could not save recommendation rule: {exc}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+    @app.route("/shop/dashboard")
+    @role_required("shop_owner", "admin")
+    def shop_dashboard():
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = _active_shop_owner_id()
+        analytics = get_dashboard_analytics(db_path=db_path)
+        inventory = list_shop_inventory(shop_owner_id=shop_id, db_path=db_path)
+        low_stock_items = [i for i in inventory if float(i["stock_quantity"]) <= float(i["reorder_level"])]
+        sales = list_sales_history(shop_owner_id=shop_id, db_path=db_path)[:6]
+        farmers = list_farmers(db_path=db_path)[:6]
+        shop = get_default_shop_owner(user_id=session.get("user_id"), db_path=db_path)
+        return render_template(
+            "shop_dashboard.html",
+            analytics=analytics,
+            shop=shop,
+            inventory=inventory,
+            low_stock_items=low_stock_items,
+            sales=sales,
+            recent_farmers=farmers,
+            dataset_info=inspect_dataset_directories(),
+        )
+
+    @app.route("/farmer/dashboard")
+    @role_required("farmer", "admin")
+    def farmer_dashboard():
+        db_path = app.config.get("DATABASE_PATH")
+        farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+        if not farmer and session.get("role") == "admin":
+            farmers = list_farmers(db_path=db_path)
+            farmer = farmers[0] if farmers else None
+        analyses = (
+            list_analysis_history(farmer_id=farmer["id"], db_path=db_path)
+            if farmer
+            else []
+        )
+        return render_template(
+            "farmer_dashboard.html",
+            farmer=farmer,
+            analyses=analyses,
+        )
+
+    # ------------------------------------------------------------------
+    # Farmer Management (Module 3)
+    # ------------------------------------------------------------------
+
+    @app.route("/farmers")
+    @role_required("shop_owner", "admin")
+    def farmer_management():
+        db_path = app.config.get("DATABASE_PATH")
+        q = request.args.get("q", "").strip()
+        farmers = list_farmers(search_query=q, db_path=db_path)
+        crops = list_crops(db_path=db_path)
+        return render_template(
+            "farmer_management.html",
+            farmers=farmers,
+            crops=crops,
+            search_query=q,
+        )
+
+    @app.route("/farmers/create", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def farmer_create():
+        db_path = app.config.get("DATABASE_PATH")
+        try:
+            farmer_id = create_farmer(
+                request.form.to_dict(),
+                registered_by_user_id=session.get("user_id"),
+                db_path=db_path,
+            )
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                farmer = get_farmer_by_id(farmer_id, db_path=db_path)
+                return jsonify({"success": True, "farmer": farmer})
+            flash("Farmer registered successfully.", "success")
+            next_url = request.form.get("next")
+            if next_url == "upload":
+                return redirect(url_for("upload_page", farmer_id=farmer_id))
+        except Exception as exc:
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return jsonify({"success": False, "error": str(exc)}), 400
+            flash(f"Farmer registration error: {exc}", "danger")
+        return redirect(url_for("farmer_management"))
+
+    @app.route("/farmers/<int:farmer_id>/update", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def farmer_update(farmer_id):
+        try:
+            update_farmer(farmer_id, request.form.to_dict(), db_path=app.config.get("DATABASE_PATH"))
+            flash("Farmer details updated successfully.", "success")
+        except Exception as exc:
+            flash(f"Update error: {exc}", "danger")
+        return redirect(url_for("farmer_management"))
+
+    @app.route("/farmers/<int:farmer_id>/delete", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def farmer_remove(farmer_id):
+        try:
+            delete_farmer(farmer_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Farmer record deleted.", "info")
+        except Exception as exc:
+            flash(f"Cannot delete farmer: {exc}", "danger")
+        return redirect(url_for("farmer_management"))
+
+    # ------------------------------------------------------------------
+    # Image Upload, Preprocessing, AI Disease Detection & Severity (Modules 4-8)
+    # ------------------------------------------------------------------
+
+    @app.route("/upload")
+    @login_required
+    def upload_page():
+        db_path = app.config.get("DATABASE_PATH")
+        selected_farmer_id = request.args.get("farmer_id", type=int)
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            farmers = [farmer] if farmer else []
+            selected_farmer_id = farmer["id"] if farmer else None
+        else:
+            farmers = list_farmers(db_path=db_path)
+        crops = list_crops(db_path=db_path)
+        diseases = list_diseases(db_path=db_path)
+        return render_template(
+            "upload.html",
+            farmers=farmers,
+            crops=crops,
+            diseases=diseases,
+            selected_farmer_id=selected_farmer_id,
+            dataset_info=inspect_dataset_directories(),
+        )
+
+    @app.route("/analyze", methods=["POST"])
+    @login_required
+    def analyze_leaf():
+        db_path = app.config.get("DATABASE_PATH")
+        farmer_id = request.form.get("farmer_id", type=int)
+        selected_crop = request.form.get("crop", "").strip()
+        notes = request.form.get("notes", "").strip()
+        manual_observation = request.form.get("manual_disease_observation", "").strip()
+
+        if session.get("role") == "farmer":
+            own_farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            if own_farmer:
+                farmer_id = own_farmer["id"]
+
+        farmer = get_farmer_by_id(farmer_id, db_path=db_path) if farmer_id else None
+        if not farmer:
+            flash("Please select or register a farmer before uploading a leaf image.", "danger")
+            return redirect(url_for("upload_page"))
+
+        if not selected_crop:
+            selected_crop = farmer["crop"]
+
+        file = request.files.get("leaf_image")
+        if not file or not file.filename:
+            flash("Please choose or capture a plant leaf image (JPG, JPEG, or PNG).", "danger")
+            return redirect(url_for("upload_page", farmer_id=farmer_id))
+
+        if not _allowed_extension(file.filename):
+            flash("Invalid file format. Only JPG, JPEG, and PNG images are accepted.", "danger")
+            return redirect(url_for("upload_page", farmer_id=farmer_id))
+
+        analysis_code = f"AGRI-{datetime.now().strftime('%Y%m%d%H%M%S')}-F{farmer['id']}-{uuid.uuid4().hex[:4].upper()}"
+        safe_orig = secure_filename(file.filename)
+        base_name = f"{analysis_code}_{os.path.splitext(safe_orig)[0][:24]}"
+        ext = os.path.splitext(safe_orig)[1].lower() or ".jpg"
+        original_path = os.path.join(app.config["UPLOAD_FOLDER"], f"{base_name}_original{ext}")
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+        file.save(original_path)
+
+        try:
+            # Module 5: OpenCV Preprocessing
+            prep_res = preprocess_leaf_image(
+                original_path,
+                output_dir=app.config["PROCESSED_FOLDER"],
+                base_name=base_name,
+            )
+
+            # Module 6: Genuine CNN Inference (returns explicit untrained status if no trained weights exist)
+            pred_res = predict_plant_disease(prep_res["cnn_rgb_uint8"], selected_crop)
+
+            # Module 7: Deterministic OpenCV Leaf Segmentation & R1-R4 Severity Analysis
+            sev_res = analyze_disease_severity(
+                prep_res["bgr_enhanced"],
+                output_dir=app.config["SEGMENTATION_FOLDER"],
+                base_name=base_name,
+            )
+
+            # Module 8: Rule-Based Agronomic Fertilizer & Disease Management Recommendation
+            advisory_disease = pred_res["predicted_disease"]
+            if not pred_res["is_trained"] and manual_observation:
+                advisory_disease = manual_observation
+                if notes:
+                    notes = f"{notes} | Manual field observation used for advisory: {manual_observation}"
+                else:
+                    notes = f"Manual field observation used for advisory (AI model untrained): {manual_observation}"
+
+            recommendation = generate_recommendation(
+                crop=pred_res["predicted_crop"] or selected_crop,
+                disease_name=advisory_disease,
+                severity_category=sev_res["severity_category"],
+                severity_percentage=sev_res["severity_percentage"],
+                soil_type=farmer["soil_type"],
+                crop_growth_stage=farmer["crop_growth_stage"],
+                soil_nutrients={
+                    "soil_n": farmer.get("soil_n"),
+                    "soil_p": farmer.get("soil_p"),
+                    "soil_k": farmer.get("soil_k"),
+                    "soil_ph": farmer.get("soil_ph"),
+                },
+                model_trained=pred_res["is_trained"],
+                shop_owner_id=_active_shop_owner_id(),
+                db_path=db_path,
+            )
+
+            # Module 12: Persist analysis in SQLite
+            analysis_record = {
+                "analysis_code": analysis_code,
+                "farmer_id": farmer["id"],
+                "analyzed_by_user_id": session.get("user_id"),
+                "selected_crop": selected_crop,
+                "predicted_crop": pred_res["predicted_crop"],
+                "predicted_disease": pred_res["predicted_disease"],
+                "predicted_class_key": pred_res["predicted_class_key"],
+                "is_healthy": pred_res["is_healthy"],
+                "model_status": pred_res["model_status"],
+                "prediction_status": pred_res["prediction_status"],
+                "confidence_score": pred_res["confidence_score"],
+                "top_predictions": pred_res["top_predictions"],
+                "total_leaf_area_px": sev_res["total_leaf_area_px"],
+                "infected_leaf_area_px": sev_res["infected_leaf_area_px"],
+                "healthy_leaf_area_px": sev_res["healthy_leaf_area_px"],
+                "severity_percentage": sev_res["severity_percentage"],
+                "severity_category": sev_res["severity_category"],
+                "severity_label": sev_res["severity_label"],
+                "original_image_path": original_path,
+                "preprocessed_image_path": prep_res["preprocessed_image_path"],
+                "grayscale_image_path": prep_res["grayscale_image_path"],
+                "segmented_leaf_path": sev_res["segmented_leaf_path"],
+                "highlighted_disease_path": sev_res["highlighted_disease_path"],
+                "recommendation": recommendation,
+                "notes": notes,
+            }
+            analysis_id = save_disease_analysis(analysis_record, db_path=db_path)
+
+            # Module 10: Generate PDF Report automatically
+            saved_full = get_analysis_by_id(analysis_id, db_path=db_path)
+            pdf_path = generate_analysis_pdf(saved_full, output_dir=app.config["REPORT_FOLDER"])
+            update_analysis_pdf_path(analysis_id, pdf_path, db_path=db_path)
+
+            flash(
+                f"Analysis {analysis_code} completed: {sev_res['severity_category']} ({sev_res['severity_percentage']}% infected area).",
+                "success",
+            )
+            return redirect(url_for("analysis_results", analysis_id=analysis_id))
+
+        except ValueError as exc:
+            if os.path.isfile(original_path):
+                try:
+                    os.remove(original_path)
+                except OSError:
+                    pass
+            flash(f"Image validation failed: {exc}", "danger")
+            return redirect(url_for("upload_page", farmer_id=farmer_id))
+        except Exception as exc:
+            flash(f"Analysis failed: {exc}", "danger")
+            return redirect(url_for("upload_page", farmer_id=farmer_id))
+
+    @app.route("/results/<int:analysis_id>")
+    @login_required
+    def analysis_results(analysis_id):
+        db_path = app.config.get("DATABASE_PATH")
+        analysis = get_analysis_by_id(analysis_id, db_path=db_path)
+        if not analysis:
+            abort(404)
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            if farmer and analysis["farmer_id"] != farmer["id"]:
+                flash("You can only view your own analysis reports.", "danger")
+                return redirect(url_for("farmer_dashboard"))
+        return render_template("results.html", analysis=analysis)
+
+    # ------------------------------------------------------------------
+    # PDF Report Download (Module 10)
+    # ------------------------------------------------------------------
+
+    @app.route("/reports/<int:analysis_id>/download")
+    @login_required
+    def download_report(analysis_id):
+        db_path = app.config.get("DATABASE_PATH")
+        analysis = get_analysis_by_id(analysis_id, db_path=db_path)
+        if not analysis:
+            abort(404)
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            if farmer and analysis["farmer_id"] != farmer["id"]:
+                abort(403)
+        pdf_path = analysis.get("pdf_report_path")
+        if not pdf_path or not os.path.isfile(pdf_path):
+            pdf_path = generate_analysis_pdf(analysis, output_dir=app.config["REPORT_FOLDER"])
+            update_analysis_pdf_path(analysis_id, pdf_path, db_path=db_path)
+        return send_file(
+            pdf_path,
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=os.path.basename(pdf_path),
+        )
+
+    # ------------------------------------------------------------------
+    # Fertilizer Shop Management & Billing (Module 9)
+    # ------------------------------------------------------------------
+
+    @app.route("/fertilizers")
+    @role_required("shop_owner", "admin")
+    def fertilizer_management():
+        db_path = app.config.get("DATABASE_PATH")
+        q = request.args.get("q", "").strip()
+        shop_id = _active_shop_owner_id()
+        inventory = list_shop_inventory(shop_owner_id=shop_id, search_query=q, db_path=db_path)
+        farmers = list_farmers(db_path=db_path)
+        sales = list_sales_history(shop_owner_id=shop_id, db_path=db_path)
+        preselect_farmer = request.args.get("farmer_id", type=int)
+        preselect_analysis = request.args.get("analysis_id", type=int)
+        return render_template(
+            "fertilizer.html",
+            inventory=inventory,
+            farmers=farmers,
+            sales=sales,
+            search_query=q,
+            preselect_farmer=preselect_farmer,
+            preselect_analysis=preselect_analysis,
+        )
+
+    @app.route("/fertilizers/create", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def fertilizer_create():
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = _active_shop_owner_id()
+        try:
+            create_fertilizer(
+                request.form.to_dict(),
+                shop_owner_id=shop_id,
+                initial_stock=request.form.get("stock_quantity") or 0,
+                db_path=db_path,
+            )
+            flash("Fertilizer added and stocked in inventory.", "success")
+        except Exception as exc:
+            flash(f"Could not add fertilizer: {exc}", "danger")
+        return redirect(url_for("fertilizer_management"))
+
+    @app.route("/fertilizers/<int:fertilizer_id>/update", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def fertilizer_update(fertilizer_id):
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = _active_shop_owner_id()
+        try:
+            update_fertilizer_and_inventory(
+                fertilizer_id,
+                request.form.to_dict(),
+                shop_owner_id=shop_id,
+                db_path=db_path,
+            )
+            flash("Fertilizer and stock details updated.", "success")
+        except Exception as exc:
+            flash(f"Could not update fertilizer: {exc}", "danger")
+        return redirect(url_for("fertilizer_management"))
+
+    @app.route("/fertilizers/<int:fertilizer_id>/delete", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def fertilizer_remove(fertilizer_id):
+        try:
+            delete_fertilizer(fertilizer_id, db_path=app.config.get("DATABASE_PATH"))
+            flash("Fertilizer deleted from catalog.", "info")
+        except Exception as exc:
+            flash(f"Cannot delete fertilizer: {exc}", "danger")
+        return redirect(url_for("fertilizer_management"))
+
+    @app.route("/inventory/<int:inventory_id>/update", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def inventory_quick_update(inventory_id):
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = _active_shop_owner_id() if session.get("role") == "shop_owner" else None
+        try:
+            update_inventory_stock_price(
+                inventory_id,
+                request.form.get("stock_quantity"),
+                request.form.get("selling_price"),
+                shop_owner_id=shop_id,
+                db_path=db_path,
+            )
+            flash("Inventory stock and price updated.", "success")
+        except Exception as exc:
+            flash(f"Inventory update error: {exc}", "danger")
+        return redirect(url_for("fertilizer_management"))
+
+    @app.route("/billing/create", methods=["POST"])
+    @role_required("shop_owner", "admin")
+    def create_bill():
+        db_path = app.config.get("DATABASE_PATH")
+        shop_id = _active_shop_owner_id()
+        if not shop_id:
+            flash("No active fertilizer shop profile found.", "danger")
+            return redirect(url_for("fertilizer_management"))
+
+        farmer_id = request.form.get("farmer_id", type=int)
+        analysis_id = request.form.get("analysis_id", type=int)
+        discount = request.form.get("discount", 0.0)
+        payment_method = request.form.get("payment_method", "Cash")
+
+        fert_ids = request.form.getlist("fertilizer_id[]")
+        quantities = request.form.getlist("quantity[]")
+        items = []
+
+        try:
+            for fid, qty in zip(fert_ids, quantities):
+                if fid and qty and float(qty) > 0:
+                    items.append({"fertilizer_id": int(fid), "quantity": float(qty)})
+            _, bill_no = create_sale_bill(
+                shop_owner_id=shop_id,
+                farmer_id=farmer_id,
+                items=items,
+                discount=discount,
+                payment_method=payment_method,
+                analysis_id=analysis_id,
+                db_path=db_path,
+            )
+            flash(f"Customer bill {bill_no} generated and stock updated!", "success")
+        except Exception as exc:
+            flash(f"Billing failed: {exc}", "danger")
+        return redirect(url_for("fertilizer_management"))
+
+    # ------------------------------------------------------------------
+    # History & Filtering (Module 11)
+    # ------------------------------------------------------------------
+
+    @app.route("/history")
+    @login_required
+    def analysis_history():
+        db_path = app.config.get("DATABASE_PATH")
+        q = request.args.get("q", "").strip()
+        crop_filter = request.args.get("crop", "").strip()
+        disease_filter = request.args.get("disease", "").strip()
+        severity_filter = request.args.get("severity", "").strip()
+
+        farmer_id = None
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            farmer_id = farmer["id"] if farmer else -1
+
+        records = list_analysis_history(
+            search_query=q,
+            crop_filter=crop_filter,
+            disease_filter=disease_filter,
+            severity_filter=severity_filter,
+            farmer_id=farmer_id,
+            db_path=db_path,
+        )
+        crops = list_crops(db_path=db_path)
+        diseases = list_diseases(db_path=db_path)
+        return render_template(
+            "history.html",
+            records=records,
+            crops=crops,
+            diseases=diseases,
+            filters={
+                "q": q,
+                "crop": crop_filter,
+                "disease": disease_filter,
+                "severity": severity_filter,
+            },
+        )
+
+    # ------------------------------------------------------------------
+    # Media & JSON APIs
+    # ------------------------------------------------------------------
+
+    @app.route("/media/<category>/<path:subpath>")
+    @login_required
+    def serve_media(category, subpath):
+        if category == "uploads":
+            return send_from_directory(app.config["UPLOAD_FOLDER"], subpath)
+        if category == "models":
+            return send_from_directory(app.config["MODEL_DIR"], subpath)
+        abort(404)
+
+    @app.route("/health")
+    def health_check():
+        return jsonify(
+            {
+                "status": "ok",
+                "vercel": Config.IS_VERCEL,
+                "model_status": get_model_status()["status"],
+            }
+        )
+
+    @app.route("/api/analytics")
+    @login_required
+    def api_analytics():
+        return jsonify(get_dashboard_analytics(db_path=app.config.get("DATABASE_PATH")))
+
+    @app.route("/api/model-status")
+    @login_required
+    def api_model_status():
+        return jsonify(
+            {
+                "model": get_model_status(),
+                "datasets": inspect_dataset_directories(),
+            }
+        )
+
+    return app
+
+
+app = create_app()
+application = app
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)

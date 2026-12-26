@@ -1,0 +1,820 @@
+"""SQLite database initialization, connection handling, and verified agricultural seed data."""
+
+import os
+import sqlite3
+from contextlib import contextmanager
+from werkzeug.security import generate_password_hash
+
+from config import Config
+
+
+SCHEMA_SQL = """
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('admin', 'shop_owner', 'farmer')),
+    phone TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS shop_owners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE NOT NULL,
+    shop_name TEXT NOT NULL,
+    license_number TEXT,
+    address TEXT,
+    district TEXT,
+    state TEXT,
+    gst_number TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS farmers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE,
+    registered_by_user_id INTEGER,
+    farmer_name TEXT NOT NULL,
+    mobile_number TEXT NOT NULL,
+    village TEXT NOT NULL,
+    district TEXT NOT NULL,
+    state TEXT NOT NULL,
+    crop TEXT NOT NULL,
+    land_area REAL NOT NULL CHECK(land_area > 0),
+    land_unit TEXT NOT NULL DEFAULT 'Acres',
+    soil_type TEXT NOT NULL,
+    crop_growth_stage TEXT NOT NULL,
+    soil_n REAL,
+    soil_p REAL,
+    soil_k REAL,
+    soil_ph REAL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (registered_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS crops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    scientific_name TEXT,
+    typical_stages TEXT NOT NULL,
+    description TEXT,
+    is_supported INTEGER NOT NULL DEFAULT 1 CHECK(is_supported IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS diseases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    crop_id INTEGER NOT NULL,
+    class_key TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    pathogen_type TEXT NOT NULL,
+    symptoms TEXT,
+    prevention_guidance TEXT,
+    is_healthy INTEGER NOT NULL DEFAULT 0 CHECK(is_healthy IN (0, 1)),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (crop_id) REFERENCES crops(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS fertilizers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    category TEXT NOT NULL,
+    npk_ratio TEXT NOT NULL,
+    nutrients TEXT NOT NULL,
+    formulation TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT 'kg',
+    unit_price REAL NOT NULL CHECK(unit_price >= 0),
+    description TEXT,
+    application_notes TEXT,
+    safety_precautions TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS recommendations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    crop_id INTEGER,
+    disease_id INTEGER,
+    severity_category TEXT NOT NULL CHECK(severity_category IN ('R1', 'R2', 'R3', 'R4', 'ALL')),
+    fertilizer_id INTEGER,
+    nutrient_rationale TEXT NOT NULL,
+    application_guidance TEXT NOT NULL,
+    recommended_quantity_note TEXT NOT NULL,
+    disease_management_advice TEXT NOT NULL,
+    safety_precautions TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (crop_id) REFERENCES crops(id) ON DELETE CASCADE,
+    FOREIGN KEY (disease_id) REFERENCES diseases(id) ON DELETE CASCADE,
+    FOREIGN KEY (fertilizer_id) REFERENCES fertilizers(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS disease_analysis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    analysis_code TEXT UNIQUE NOT NULL,
+    farmer_id INTEGER NOT NULL,
+    analyzed_by_user_id INTEGER,
+    selected_crop TEXT NOT NULL,
+    predicted_crop TEXT,
+    predicted_disease TEXT,
+    predicted_class_key TEXT,
+    is_healthy INTEGER,
+    model_status TEXT NOT NULL CHECK(model_status IN ('trained', 'untrained')),
+    prediction_status TEXT NOT NULL CHECK(prediction_status IN ('completed', 'model_untrained')),
+    confidence_score REAL,
+    top_predictions_json TEXT,
+    total_leaf_area_px INTEGER NOT NULL CHECK(total_leaf_area_px >= 0),
+    infected_leaf_area_px INTEGER NOT NULL CHECK(infected_leaf_area_px >= 0),
+    healthy_leaf_area_px INTEGER NOT NULL CHECK(healthy_leaf_area_px >= 0),
+    severity_percentage REAL NOT NULL CHECK(severity_percentage >= 0 AND severity_percentage <= 100),
+    severity_category TEXT NOT NULL CHECK(severity_category IN ('R1', 'R2', 'R3', 'R4')),
+    severity_label TEXT NOT NULL,
+    original_image_path TEXT NOT NULL,
+    preprocessed_image_path TEXT NOT NULL,
+    grayscale_image_path TEXT,
+    segmented_leaf_path TEXT NOT NULL,
+    highlighted_disease_path TEXT NOT NULL,
+    recommendation_json TEXT NOT NULL,
+    pdf_report_path TEXT,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (farmer_id) REFERENCES farmers(id) ON DELETE CASCADE,
+    FOREIGN KEY (analyzed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shop_owner_id INTEGER NOT NULL,
+    fertilizer_id INTEGER NOT NULL,
+    stock_quantity REAL NOT NULL DEFAULT 0 CHECK(stock_quantity >= 0),
+    reorder_level REAL NOT NULL DEFAULT 10 CHECK(reorder_level >= 0),
+    selling_price REAL NOT NULL CHECK(selling_price >= 0),
+    batch_number TEXT,
+    expiry_date TEXT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (shop_owner_id, fertilizer_id),
+    FOREIGN KEY (shop_owner_id) REFERENCES shop_owners(id) ON DELETE CASCADE,
+    FOREIGN KEY (fertilizer_id) REFERENCES fertilizers(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_number TEXT UNIQUE NOT NULL,
+    shop_owner_id INTEGER NOT NULL,
+    farmer_id INTEGER NOT NULL,
+    analysis_id INTEGER,
+    subtotal REAL NOT NULL CHECK(subtotal >= 0),
+    discount REAL NOT NULL DEFAULT 0 CHECK(discount >= 0),
+    tax_amount REAL NOT NULL DEFAULT 0 CHECK(tax_amount >= 0),
+    total_amount REAL NOT NULL CHECK(total_amount >= 0),
+    payment_method TEXT NOT NULL DEFAULT 'Cash',
+    payment_status TEXT NOT NULL DEFAULT 'Paid',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (shop_owner_id) REFERENCES shop_owners(id) ON DELETE CASCADE,
+    FOREIGN KEY (farmer_id) REFERENCES farmers(id) ON DELETE RESTRICT,
+    FOREIGN KEY (analysis_id) REFERENCES disease_analysis(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sale_id INTEGER,
+    inventory_id INTEGER,
+    fertilizer_id INTEGER NOT NULL,
+    quantity REAL NOT NULL CHECK(quantity > 0),
+    unit_price REAL NOT NULL CHECK(unit_price >= 0),
+    line_total REAL NOT NULL CHECK(line_total >= 0),
+    transaction_type TEXT NOT NULL DEFAULT 'SALE' CHECK(transaction_type IN ('SALE', 'RESTOCK', 'ADJUSTMENT')),
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE,
+    FOREIGN KEY (inventory_id) REFERENCES inventory(id) ON DELETE SET NULL,
+    FOREIGN KEY (fertilizer_id) REFERENCES fertilizers(id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_farmers_crop ON farmers(crop);
+CREATE INDEX IF NOT EXISTS idx_analysis_farmer ON disease_analysis(farmer_id);
+CREATE INDEX IF NOT EXISTS idx_analysis_crop ON disease_analysis(selected_crop);
+CREATE INDEX IF NOT EXISTS idx_analysis_severity ON disease_analysis(severity_category);
+CREATE INDEX IF NOT EXISTS idx_sales_shop ON sales(shop_owner_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_shop ON inventory(shop_owner_id);
+"""
+
+
+def get_connection(db_path=None):
+    """Create and return a configured SQLite connection with foreign keys enabled."""
+    target_path = db_path or Config.DATABASE_PATH
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    conn = sqlite3.connect(target_path, timeout=30.0, detect_types=sqlite3.PARSE_DECLTYPES)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+@contextmanager
+def db_session(db_path=None):
+    """Context manager handling SQLite transactions safely."""
+    conn = get_connection(db_path)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _seed_initial_data(conn):
+    """Populate default users, crops, diseases, fertilizers, verified recommendations, and shop stock."""
+    # 1. Seed default accounts if no users exist
+    user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    if user_count == 0:
+        users_seed = [
+            (
+                "admin",
+                "admin@agriai.local",
+                "System Administrator",
+                generate_password_hash("Admin@123"),
+                "admin",
+                "9000000001",
+            ),
+            (
+                "shop_owner",
+                "shop@agriai.local",
+                "Suresh Patel",
+                generate_password_hash("Shop@123"),
+                "shop_owner",
+                "9876543210",
+            ),
+            (
+                "farmer_ramesh",
+                "farmer@agriai.local",
+                "Ramesh Kumar",
+                generate_password_hash("Farmer@123"),
+                "farmer",
+                "9845012345",
+            ),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO users (username, email, full_name, password_hash, role, phone)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            users_seed,
+        )
+
+        shop_user = conn.execute("SELECT id FROM users WHERE username = 'shop_owner'").fetchone()
+        farmer_user = conn.execute("SELECT id FROM users WHERE username = 'farmer_ramesh'").fetchone()
+
+        if shop_user:
+            conn.execute(
+                """
+                INSERT INTO shop_owners (user_id, shop_name, license_number, address, district, state, gst_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    shop_user["id"],
+                    "GreenLeaf Agro Kendra",
+                    "AGRI-FERT-2026-4412",
+                    "Market Yard Road, Shop No. 14",
+                    "Guntur",
+                    "Andhra Pradesh",
+                    "37AABCG1234F1Z5",
+                ),
+            )
+
+        if farmer_user:
+            farmers_seed = [
+                (
+                    farmer_user["id"],
+                    shop_user["id"] if shop_user else None,
+                    "Ramesh Kumar",
+                    "9845012345",
+                    "Pedakakani",
+                    "Guntur",
+                    "Andhra Pradesh",
+                    "Tomato",
+                    3.5,
+                    "Acres",
+                    "Red Loamy",
+                    "Vegetative",
+                    210.0,
+                    38.0,
+                    185.0,
+                    6.6,
+                ),
+                (
+                    None,
+                    shop_user["id"] if shop_user else None,
+                    "Lakshmi Narayana",
+                    "9701234567",
+                    "Tenali",
+                    "Guntur",
+                    "Andhra Pradesh",
+                    "Paddy/Rice",
+                    5.0,
+                    "Acres",
+                    "Clay Loam",
+                    "Tillering",
+                    195.0,
+                    42.0,
+                    160.0,
+                    6.8,
+                ),
+                (
+                    None,
+                    shop_user["id"] if shop_user else None,
+                    "Mahesh Reddy",
+                    "9912345678",
+                    "Nandikotkur",
+                    "Kurnool",
+                    "Andhra Pradesh",
+                    "Maize",
+                    4.0,
+                    "Acres",
+                    "Black Cotton",
+                    "Flowering",
+                    240.0,
+                    45.0,
+                    220.0,
+                    7.4,
+                ),
+            ]
+            conn.executemany(
+                """
+                INSERT INTO farmers (
+                    user_id, registered_by_user_id, farmer_name, mobile_number,
+                    village, district, state, crop, land_area, land_unit,
+                    soil_type, crop_growth_stage, soil_n, soil_p, soil_k, soil_ph
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                farmers_seed,
+            )
+
+    # 2. Seed supported crops
+    crops_seed = [
+        (
+            "Tomato",
+            "Solanum lycopersicum",
+            "Seedling,Vegetative,Flowering,Fruiting,Maturity",
+            "High-value vegetable crop susceptible to early/late blight, bacterial spot, and viral curls.",
+            1,
+        ),
+        (
+            "Paddy/Rice",
+            "Oryza sativa",
+            "Seedling,Tillering,Panicle Initiation,Flowering,Grain Filling",
+            "Staple cereal crop sensitive to Rice Blast, Bacterial Leaf Blight, Brown Spot, and Tungro.",
+            1,
+        ),
+        (
+            "Maize",
+            "Zea mays",
+            "Seedling,Vegetative,Tasseling/Flowering,Grain Filling,Maturity",
+            "Major cereal crop affected by Gray Leaf Spot, Common Rust, and Northern Corn Leaf Blight.",
+            1,
+        ),
+        (
+            "Banana",
+            "Musa acuminata",
+            "Establishment,Vegetative,Shooting/Flowering,Bunch Development,Maturity",
+            "Perennial fruit crop prone to Sigatoka, Cordana, and Pestalotiopsis foliar diseases.",
+            1,
+        ),
+    ]
+    for crop_row in crops_seed:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO crops (name, scientific_name, typical_stages, description, is_supported)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            crop_row,
+        )
+
+    crop_map = {
+        row["name"]: row["id"]
+        for row in conn.execute("SELECT id, name FROM crops").fetchall()
+    }
+
+    # 3. Seed diseases aligned with models/class_names.json
+    diseases_seed = [
+        # Tomato
+        ("Tomato", "Tomato___Bacterial_spot", "Bacterial Spot", "Bacterial",
+         "Small water-soaked dark brown to black spots with yellow halos on leaves and raised scabby spots on fruit.",
+         "Use disease-free certified seed, avoid overhead irrigation, remove infected lower foliage, and sanitize tools.", 0),
+        ("Tomato", "Tomato___Early_blight", "Early Blight", "Fungal",
+         "Dark brown concentric ring ('target-board') lesions on older lower leaves with surrounding yellowing.",
+         "Maintain balanced potassium nutrition, mulch soil to prevent splash dispersal, prune lower infected leaves, and rotate crops.", 0),
+        ("Tomato", "Tomato___Late_blight", "Late Blight", "Oomycete",
+         "Irregular water-soaked pale green to dark brown/black lesions on leaves with white mold growth under humid undersides.",
+         "Ensure air circulation, avoid evening irrigation, destroy heavily infected plants promptly, and consult KVK for protective fungicides.", 0),
+        ("Tomato", "Tomato___Leaf_Mold", "Leaf Mold", "Fungal",
+         "Pale green to yellow spots on upper leaf surface with olive-green to grayish-purple velvety mold underneath.",
+         "Reduce canopy humidity, increase plant spacing and greenhouse ventilation, and water at the root zone.", 0),
+        ("Tomato", "Tomato___Septoria_leaf_spot", "Septoria Leaf Spot", "Fungal",
+         "Circular spots with dark brown margins and gray-tan centers speckled with tiny black pycnidia.",
+         "Remove crop debris after harvest, avoid working in wet foliage, and apply mulch.", 0),
+        ("Tomato", "Tomato___Spider_mites Two-spotted_spider_mite", "Two-Spotted Spider Mite", "Pest/Mite",
+         "Fine yellow stippling on upper leaf surface, bronzing, and delicate webbing under dry dusty conditions.",
+         "Maintain adequate soil moisture, avoid dust buildup and broad-spectrum pyrethroid overuse that kills predatory mites.", 0),
+        ("Tomato", "Tomato___Target_Spot", "Target Spot", "Fungal",
+         "Necrotic lesions with light brown centers and concentric rings causing premature defoliation.",
+         "Improve canopy airflow, avoid excess nitrogen, and remove severely blighted leaves.", 0),
+        ("Tomato", "Tomato___Tomato_Yellow_Leaf_Curl_Virus", "Yellow Leaf Curl Virus", "Viral",
+         "Upward leaf curling, marginal yellowing, stunted shoot growth, and reduced flower/fruit set transmitted by whiteflies.",
+         "Control Bemisia tabaci whitefly vectors using yellow sticky traps and insect-proof nets; rogue infected young plants.", 0),
+        ("Tomato", "Tomato___Tomato_mosaic_virus", "Tomato Mosaic Virus", "Viral",
+         "Light and dark green mottling, fern-like leaf distortion, and stunted growth spread mechanically.",
+         "Disinfect hands and pruning tools with milk or trisodium phosphate, use resistant varieties, and avoid tobacco handling.", 0),
+        ("Tomato", "Tomato___healthy", "Healthy", "Healthy",
+         "Uniform dark-green turgid foliage free from necrotic lesions, chlorotic halos, or curling.",
+         "Continue balanced soil-test-based nutrition and preventive scouting every 5-7 days.", 1),
+
+        # Paddy/Rice
+        ("Paddy/Rice", "Rice___Bacterial_blight", "Bacterial Leaf Blight", "Bacterial",
+         "Water-soaked yellow-to-straw-colored wavy stripes starting from leaf tips and margins, with bacterial ooze in morning dew.",
+         "Drain standing water temporarily if severe, avoid excess top-dressed nitrogen, and keep bunds weed-free.", 0),
+        ("Paddy/Rice", "Rice___Blast", "Rice Blast", "Fungal",
+         "Diamond or spindle-shaped lesions with whitish-gray centers and brown margins on leaves; can affect nodes and neck.",
+         "Avoid excessive nitrogen fertilization, maintain continuous shallow flooding rather than drought stress, and grow tolerant varieties.", 0),
+        ("Paddy/Rice", "Rice___Brown_spot", "Brown Spot", "Fungal",
+         "Oval to circular dark brown spots with yellow halos; commonly associated with nutrient-deficient or potassium/silicon-poor soils.",
+         "Correct soil potassium, zinc, and silicon deficiencies based on soil testing and improve water management.", 0),
+        ("Paddy/Rice", "Rice___Tungro", "Tungro Virus", "Viral",
+         "Yellow-orange discoloration from leaf tips downward and severe stunting, vectored by green leafhoppers.",
+         "Rogue infected hills early, synchronize planting across neighboring fields, and manage green leafhopper vectors.", 0),
+        ("Paddy/Rice", "Rice___healthy", "Healthy", "Healthy",
+         "Healthy upright green rice blades without spindle spots, streaks, or orange discoloration.",
+         "Maintain recommended split NPK fertilization and alternate wetting/drying water schedule.", 1),
+
+        # Maize
+        ("Maize", "Maize___Cercospora_leaf_spot Gray_leaf_spot", "Gray Leaf Spot", "Fungal",
+         "Rectangular tan-to-gray lesions strictly bounded by parallel leaf veins.",
+         "Rotate maize with non-host legumes, incorporate infected residue, and maintain adequate potassium nutrition.", 0),
+        ("Maize", "Maize___Common_rust_", "Common Rust", "Fungal",
+         "Cinnamon-brown elongated pustules scattered on both upper and lower leaf surfaces.",
+         "Plant resistant hybrids and monitor early vegetative stages during cool humid periods.", 0),
+        ("Maize", "Maize___Northern_Leaf_Blight", "Northern Leaf Blight", "Fungal",
+         "Long cigar-shaped grayish-green to tan necrotic lesions parallel to leaf margins.",
+         "Use resistant hybrids, manage crop residue, and ensure balanced NPK fertilization.", 0),
+        ("Maize", "Maize___healthy", "Healthy", "Healthy",
+         "Vigorous green leaves with intact lamina and no pustules or elongated necrotic streaks.",
+         "Follow growth-stage nitrogen splits and potassium balance per soil health card.", 1),
+
+        # Banana
+        ("Banana", "Banana___Cordana", "Cordana Leaf Spot", "Fungal",
+         "Large oval pale-brown spots with concentric zonate bands and bright yellow margins near leaf edges.",
+         "Prune and destroy heavily spotted older leaves, improve drainage, and maintain potassium nutrition.", 0),
+        ("Banana", "Banana___Pestalotiopsis", "Pestalotiopsis Leaf Spot", "Fungal",
+         "Irregular grayish-brown necrotic patches with dark borders on older banana leaves.",
+         "Ensure adequate soil drainage, avoid drought/sunscald stress, and apply balanced potash and micronutrients.", 0),
+        ("Banana", "Banana___Sigatoka", "Black Sigatoka", "Fungal",
+         "Reddish-brown specks elongating into dark streaks that coalesce into large necrotic patches.",
+         "De-leaf severely infected foliage, maintain wider spacing and drainage, and follow potassium-rich feeding.", 0),
+        ("Banana", "Banana___healthy", "Healthy", "Healthy",
+         "Broad lush green banana leaves without marginal necrosis or yellow-halo streaks.",
+         "Maintain regular drip/basin moisture and potash-rich nutrition during vegetative and bunch stages.", 1),
+    ]
+
+    for crop_name, class_key, d_name, pathogen, symptoms, prevention, is_healthy in diseases_seed:
+        crop_id = crop_map.get(crop_name)
+        if crop_id:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO diseases (
+                    crop_id, class_key, name, pathogen_type, symptoms, prevention_guidance, is_healthy
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (crop_id, class_key, d_name, pathogen, symptoms, prevention, is_healthy),
+            )
+
+    # 4. Seed verified agricultural fertilizers
+    fertilizers_seed = [
+        (
+            "Muriate of Potash (MOP)",
+            "Potassic",
+            "0-0-60",
+            "60% K2O (Potassium)",
+            "Granular",
+            "kg",
+            18.50,
+            "Concentrated potassium fertilizer supporting cell wall strength, stomatal regulation, and foliar disease tolerance.",
+            "Apply as basal or split top-dressing near root zone in moist soil; avoid chloride-sensitive stages where SOP is preferred.",
+            "Store in dry moisture-proof bags; wash hands after handling.",
+        ),
+        (
+            "Sulphate of Potash (SOP)",
+            "Potassic",
+            "0-0-50+17.5S",
+            "50% K2O, 17.5% Sulphur",
+            "Water Soluble",
+            "kg",
+            95.00,
+            "Chloride-free potassium and sulphur source ideal for Tomato, Banana, and foliar/fertigation support.",
+            "Suitable for drip fertigation or foliar spray as per Soil Health Card and crop stage.",
+            "Avoid mixing with high-calcium solutions in the same tank to prevent precipitation.",
+        ),
+        (
+            "NPK 19-19-19 (Water Soluble)",
+            "NPK Complex",
+            "19-19-19",
+            "19% N, 19% P2O5, 19% K2O",
+            "Water Soluble",
+            "kg",
+            125.00,
+            "Balanced water-soluble nutrient blend for healthy vegetative growth and recovery when soil nutrients are low.",
+            "Use strictly when active fungal/bacterial spread is under control and nitrogen excess is not contraindicated.",
+            "Do not apply during midday heat; keep out of reach of children and livestock.",
+        ),
+        (
+            "NPK 13-0-45 (Potassium Nitrate)",
+            "NPK Complex",
+            "13-0-45",
+            "13% N, 45% K2O",
+            "Water Soluble",
+            "kg",
+            140.00,
+            "High-potassium, low-chloride water-soluble nutrient supporting flowering, fruiting, and stress resilience.",
+            "Apply via fertigation or recommended foliar dilution during flowering/fruiting stages.",
+            "Oxidizer; store away from flammable materials and direct heat.",
+        ),
+        (
+            "Neem Coated Urea",
+            "Nitrogenous",
+            "46-0-0",
+            "46% Nitrogen",
+            "Granular",
+            "kg",
+            6.50,
+            "Standard nitrogen source for healthy cereal and vegetable vegetative stages; AVOID excess during Blast or Bacterial Blight.",
+            "Apply in split doses ONLY on healthy crops or non-nitrogen-aggravated deficiency conditions per Soil Health Card.",
+            "Never over-apply on diseased paddy/tomato foliage as excess N increases disease susceptibility.",
+        ),
+        (
+            "Diammonium Phosphate (DAP)",
+            "Phosphatic",
+            "18-46-0",
+            "18% Nitrogen, 46% P2O5",
+            "Granular",
+            "kg",
+            27.00,
+            "Basal phosphorus and starter nitrogen fertilizer supporting early root development.",
+            "Incorporate at planting/basal stage; not intended for late-stage foliar disease treatment.",
+            "Avoid direct contact with germinating seeds at high concentration.",
+        ),
+        (
+            "Single Super Phosphate (SSP)",
+            "Phosphatic",
+            "0-16-0+11S+19Ca",
+            "16% P2O5, 11% S, 19% Ca",
+            "Granular",
+            "kg",
+            11.00,
+            "Phosphorus, sulphur, and calcium source strengthening root vigor and cell walls.",
+            "Best used as basal soil amendment at land preparation.",
+            "Wear mask and gloves when broadcasting powdered grades.",
+        ),
+        (
+            "Calcium Nitrate",
+            "Secondary Nutrient",
+            "15.5-0-0+18.5Ca",
+            "15.5% N, 18.5% Ca",
+            "Water Soluble",
+            "kg",
+            85.00,
+            "Soluble calcium source strengthening plant cell walls in Tomato and Banana.",
+            "Apply via drip/soil drench during flowering and fruit development; do not mix with sulphates or phosphates.",
+            "Hygroscopic; keep container tightly sealed.",
+        ),
+        (
+            "Zinc Sulphate Monohydrate (33% Zn)",
+            "Micronutrient",
+            "0-0-0+33Zn",
+            "33% Zinc, 15% Sulphur",
+            "Powder",
+            "kg",
+            110.00,
+            "Corrects zinc deficiency in Paddy/Rice and Maize soils, improving overall plant vigor against Brown Spot.",
+            "Apply based on soil test / deficiency confirmation; avoid mixing directly with phosphatic fertilizers.",
+            "Wear protective gloves and avoid inhalation of fine dust.",
+        ),
+        (
+            "Enriched Vermicompost / Organic Manure",
+            "Organic Amendment",
+            "1.5-1.0-1.5",
+            "Organic Carbon, Humic Substances, Slow-release NPK",
+            "Granular",
+            "kg",
+            12.00,
+            "Improves soil microbial diversity, moisture retention, and long-term root resilience across all soil types.",
+            "Incorporate into root zone during basal preparation or side-dressing.",
+            "Use well-decomposed compost only to avoid introducing soil-borne pathogens.",
+        ),
+    ]
+
+    for fert in fertilizers_seed:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO fertilizers (
+                name, category, npk_ratio, nutrients, formulation, unit, unit_price,
+                description, application_notes, safety_precautions
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            fert,
+        )
+
+    fert_map = {
+        row["name"]: row["id"]
+        for row in conn.execute("SELECT id, name FROM fertilizers").fetchall()
+    }
+    disease_map = {
+        row["class_key"]: (row["id"], row["crop_id"])
+        for row in conn.execute("SELECT id, crop_id, class_key FROM diseases").fetchall()
+    }
+
+    # 5. Seed baseline verified recommendations if empty
+    rec_count = conn.execute("SELECT COUNT(*) FROM recommendations").fetchone()[0]
+    if rec_count == 0:
+        rec_seed = [
+            (
+                "Tomato___Early_blight",
+                "ALL",
+                "Sulphate of Potash (SOP)",
+                "Potassium strengthens epidermal cell walls and slows Alternaria solani lesion expansion; avoid excessive nitrogen top-dressing.",
+                "Apply SOP only if soil K is low/medium and crop is in vegetative-to-fruiting stage; pair with protective copper/fungicide advisory from KVK.",
+                "Follow Soil Health Card K recommendation; do not exceed recommended K split rate without soil test.",
+                "Prune heavily spotted lower leaves, mulch soil bed, switch to drip/furrow irrigation, and consult KVK for label-approved fungicide.",
+                "Separate disease-control sprays from nutrient sprays; wear gloves, mask, and eye protection during any spray operation.",
+                "ICAR-IIHR / TNAU Tomato Crop Production & Protection Guide",
+            ),
+            (
+                "Tomato___Late_blight",
+                "ALL",
+                "Calcium Nitrate",
+                "Fertilizer does NOT cure Late Blight (Phytophthora infestans). Maintain balanced calcium and potassium only to support un-infected tissue vigor; withhold excess nitrogen.",
+                "Suspend nitrogenous top-dressing immediately; prioritize field sanitation and emergency oomycete control per agricultural officer advice.",
+                "No curative fertilizer dosage — maintain basal/soil-test calcium & potassium levels only.",
+                "Remove and destroy severely blighted foliage away from field; eliminate overhead wetting; seek urgent KVK fungicide guidance.",
+                "Do not enter wet fields during active sporulation to avoid spreading zoospores across healthy rows.",
+                "ICAR / FAO Integrated Management of Tomato Late Blight",
+            ),
+            (
+                "Tomato___healthy",
+                "ALL",
+                "NPK 19-19-19 (Water Soluble)",
+                "Healthy crop detected — maintain balanced NPK nutrition matched to growth stage and soil nutrient test.",
+                "Apply balanced vegetative/fruiting nutrition via fertigation or split soil application according to Soil Health Card.",
+                "Calibrate strictly to local State Agricultural University package of practices & Soil Health Card values.",
+                "Continue weekly field scouting for early foliar spots or whitefly vectors.",
+                "Avoid unnecessary chemical sprays on healthy plants to preserve beneficial pollinators and natural predators.",
+                "ICAR / State Agricultural University Package of Practices",
+            ),
+            (
+                "Rice___Blast",
+                "ALL",
+                "Muriate of Potash (MOP)",
+                "Excess Nitrogen severely aggravates Rice Blast (Magnaporthe oryzae). Balanced Potassium improves silica deposition and tissue resistance.",
+                "STOP nitrogen top-dressing immediately during active Blast infection. Provide potassium support only if soil K is deficient.",
+                "Do not apply Urea; calibrate MOP strictly to soil test / state rice recommendation.",
+                "Maintain shallow uniform water level (avoid drought stress), remove weed hosts on bunds, and consult KVK for Blast-specific fungicide.",
+                "Never mix fertilizer inputs blindly with plant protection chemicals without compatibility verification.",
+                "IRRI Rice Knowledge Bank & ICAR-IIRR Blast Management Advisory",
+            ),
+            (
+                "Rice___Bacterial_blight",
+                "ALL",
+                "Muriate of Potash (MOP)",
+                "Fertilizer cannot cure Xanthomonas oryzae bacterial blight; excess nitrogen worsens disease spread. Potassium supports stalk strength.",
+                "Withhold urea/nitrogen immediately; drain stagnant water partially and apply potash only if soil test indicates K deficiency.",
+                "No curative fertilizer dosage; avoid N fertilization until symptoms stabilize.",
+                "Drain excess field water, keep bunds clean, avoid clipping leaf tips during transplanting, and consult agricultural officer.",
+                "Prevent irrigation water runoff from infected plots into healthy neighboring paddy fields.",
+                "IRRI Rice Knowledge Bank — Bacterial Blight Management",
+            ),
+            (
+                "Rice___Brown_spot",
+                "ALL",
+                "Zinc Sulphate Monohydrate (33% Zn)",
+                "Rice Brown Spot (Bipolaris oryzae) is strongly linked with nutrient-stressed, potassium- or zinc-deficient soils.",
+                "Correct underlying soil K and Zn deficiencies based on soil testing alongside seed/foliar disease management.",
+                "Apply Zinc Sulphate / Potash strictly per Soil Health Card and state agricultural guidelines.",
+                "Correct water stress, use certified treated seed next season, and balance soil organic matter with compost.",
+                "Do not mix Zinc Sulphate directly with DAP or high-phosphate fertilizers in the same application pass.",
+                "IRRI Rice Knowledge Bank & ICAR-NRRI Nutrient-Disease Interaction Guide",
+            ),
+            (
+                "Rice___healthy",
+                "ALL",
+                "Neem Coated Urea",
+                "Healthy paddy foliage — maintain split nitrogen and balanced potash schedule appropriate for tillering/panicle stage.",
+                "Follow recommended split nitrogen application alongside adequate K and Zn per Soil Health Card.",
+                "Follow State Agricultural Department split dosage chart for Paddy/Rice.",
+                "Monitor regularly with Leaf Color Chart (LCC) to avoid excess nitrogen application.",
+                "Maintain clean bunds and balanced water management.",
+                "IRRI / ICAR Rice Nutrient Management Guidelines",
+            ),
+            (
+                "Maize___Northern_Leaf_Blight",
+                "ALL",
+                "Muriate of Potash (MOP)",
+                "Balanced potassium improves stalk and foliar integrity; avoid heavy nitrogen surges during active foliar blight.",
+                "Maintain potassium adequacy if soil K is low; treat active fungal lesions through agronomic/KVK plant protection guidance.",
+                "Calibrate MOP to Soil Health Card; avoid extra Urea top-dressings on infected plants.",
+                "Incorporate infected crop residue after harvest, rotate with legumes, and select tolerant hybrids next season.",
+                "Follow standard protective equipment rules during field operations.",
+                "ICAR-IIMR Maize Production & Disease Management Guide",
+            ),
+            (
+                "Maize___healthy",
+                "ALL",
+                "NPK 19-19-19 (Water Soluble)",
+                "Healthy maize foliage — sustain balanced macro- and micronutrient supply matched to vegetative or flowering stage.",
+                "Apply stage-appropriate NPK split per Soil Health Card.",
+                "Follow State Agricultural University Maize package of practices.",
+                "Inspect lower leaves weekly for Gray Leaf Spot, Rust, or Northern Leaf Blight.",
+                "Ensure timely irrigation at tasseling and grain-filling stages.",
+                "ICAR-IIMR Maize Agronomy Advisory",
+            ),
+            (
+                "Banana___Sigatoka",
+                "ALL",
+                "Sulphate of Potash (SOP)",
+                "Banana requires high potassium for leaf canopy vigor; adequate K slows foliar necrosis recovery, though fungal control requires sanitation/fungicide.",
+                "Apply potash nutrition to support healthy emerging leaves while removing severely necrotic older leaves.",
+                "Apply SOP/MOP per Banana Soil Health Card schedule; no fertilizer cures fungal spores directly.",
+                "De-leaf heavily infected leaf sections, ensure field drainage, maintain wider spacing, and consult KVK for Sigatoka spray schedule.",
+                "Dispose of pruned infected banana leaves away from healthy suckers to lower inoculum load.",
+                "ICAR-NRCB (National Research Centre for Banana) Sigatoka Advisory",
+            ),
+            (
+                "Banana___healthy",
+                "ALL",
+                "NPK 13-0-45 (Potassium Nitrate)",
+                "Healthy banana crop — support vigorous canopy and bunch formation with potassium-focused nutrition.",
+                "Deliver stage-matched fertigation/soil splits as per Soil Health Card.",
+                "Follow ICAR-NRCB / State Horticulture Department banana nutrient calendar.",
+                "Continue preventive de-suckering and monthly monitoring for Sigatoka specks.",
+                "Maintain proper drainage channels to avoid root suffocation.",
+                "ICAR-NRCB Banana Nutrient Management Manual",
+            ),
+        ]
+
+        for class_key, sev, fert_name, rationale, app_guide, qty_note, dm_advice, safety, source in rec_seed:
+            d_info = disease_map.get(class_key)
+            f_id = fert_map.get(fert_name)
+            if d_info and f_id:
+                d_id, c_id = d_info
+                conn.execute(
+                    """
+                    INSERT INTO recommendations (
+                        crop_id, disease_id, severity_category, fertilizer_id,
+                        nutrient_rationale, application_guidance, recommended_quantity_note,
+                        disease_management_advice, safety_precautions, source_reference
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (c_id, d_id, sev, f_id, rationale, app_guide, qty_note, dm_advice, safety, source),
+                )
+
+    # 6. Seed default shop inventory if shop exists and inventory is empty
+    shop_row = conn.execute("SELECT id FROM shop_owners ORDER BY id ASC LIMIT 1").fetchone()
+    if shop_row:
+        inv_count = conn.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
+        if inv_count == 0:
+            fertilizers = conn.execute("SELECT id, unit_price FROM fertilizers").fetchall()
+            stock_defaults = [180.0, 95.0, 60.0, 50.0, 420.0, 250.0, 300.0, 75.0, 45.0, 500.0]
+            for idx, fert in enumerate(fertilizers):
+                qty = stock_defaults[idx % len(stock_defaults)]
+                conn.execute(
+                    """
+                    INSERT INTO inventory (
+                        shop_owner_id, fertilizer_id, stock_quantity, reorder_level,
+                        selling_price, batch_number, expiry_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        shop_row["id"],
+                        fert["id"],
+                        qty,
+                        20.0,
+                        round(float(fert["unit_price"]) * 1.08, 2),
+                        f"BATCH-2026-{idx + 101}",
+                        "2027-12-31",
+                    ),
+                )
+
+
+def init_db(db_path=None):
+    """Initialize SQLite schema and seed default records idempotently."""
+    target_path = db_path or Config.DATABASE_PATH
+    with db_session(target_path) as conn:
+        conn.executescript(SCHEMA_SQL)
+        _seed_initial_data(conn)
+    return target_path

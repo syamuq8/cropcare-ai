@@ -1,0 +1,237 @@
+/**
+ * Main frontend interactivity for AgriVision AI
+ * Handles sidebar mobile drawer, drag-and-drop leaf upload, camera input,
+ * inline farmer quick-registration, and dynamic billing calculations.
+ */
+
+document.addEventListener("DOMContentLoaded", () => {
+  // Mobile sidebar toggle
+  const sidebarToggle = document.getElementById("sidebarToggleBtn");
+  const sidebar = document.getElementById("appSidebar");
+  if (sidebarToggle && sidebar) {
+    sidebarToggle.addEventListener("click", () => {
+      sidebar.classList.toggle("show");
+    });
+  }
+
+  // Drag & Drop + Preview on Upload Page
+  const dropzone = document.getElementById("leafDropzone");
+  const fileInput = document.getElementById("leafImageInput");
+  const cameraInput = document.getElementById("leafCameraInput");
+  const cameraTriggerBtn = document.getElementById("cameraCaptureBtn");
+  const previewContainer = document.getElementById("imagePreviewContainer");
+  const previewImg = document.getElementById("imagePreviewTag");
+  const fileMetaBadge = document.getElementById("fileMetaBadge");
+  const uploadForm = document.getElementById("analyzeLeafForm");
+  const analyzeSubmitBtn = document.getElementById("analyzeSubmitBtn");
+
+  function validateAndPreviewFile(file, sourceInput) {
+    if (!file) return false;
+    const validTypes = ["image/jpeg", "image/png", "image/jpg"];
+    const ext = file.name.split(".").pop().toLowerCase();
+    if (!validTypes.includes(file.type) && !["jpg", "jpeg", "png"].includes(ext)) {
+      alert("Unsupported format. Please select a JPG, JPEG, or PNG leaf image.");
+      if (sourceInput) sourceInput.value = "";
+      return false;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Image exceeds the 10 MB size limit.");
+      if (sourceInput) sourceInput.value = "";
+      return false;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      if (previewImg && previewContainer) {
+        previewImg.src = e.target.result;
+        previewContainer.classList.remove("d-none");
+      }
+      if (fileMetaBadge) {
+        const kb = Math.round(file.size / 1024);
+        fileMetaBadge.textContent = `${file.name} (${kb} KB)`;
+      }
+    };
+    reader.readAsDataURL(file);
+    return true;
+  }
+
+  if (dropzone && fileInput) {
+    dropzone.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      fileInput.click();
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("drag-over");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) {
+        const dt = new DataTransfer();
+        dt.items.add(files[0]);
+        fileInput.files = dt.files;
+        validateAndPreviewFile(files[0], fileInput);
+      }
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        validateAndPreviewFile(fileInput.files[0], fileInput);
+      }
+    });
+  }
+
+  if (cameraTriggerBtn && cameraInput && fileInput) {
+    cameraTriggerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      cameraInput.click();
+    });
+    cameraInput.addEventListener("change", () => {
+      if (cameraInput.files && cameraInput.files[0]) {
+        const dt = new DataTransfer();
+        dt.items.add(cameraInput.files[0]);
+        fileInput.files = dt.files;
+        validateAndPreviewFile(cameraInput.files[0], cameraInput);
+      }
+    });
+  }
+
+  // Auto-select farmer's default crop when farmer changes on Upload page
+  const farmerSelect = document.getElementById("farmerSelect");
+  const cropSelect = document.getElementById("cropSelect");
+  if (farmerSelect && cropSelect) {
+    farmerSelect.addEventListener("change", () => {
+      const selectedOpt = farmerSelect.options[farmerSelect.selectedIndex];
+      const farmerCrop = selectedOpt ? selectedOpt.getAttribute("data-crop") : "";
+      if (farmerCrop) {
+        for (const opt of cropSelect.options) {
+          if (opt.value === farmerCrop) {
+            cropSelect.value = farmerCrop;
+            break;
+          }
+        }
+      }
+    });
+  }
+
+  if (uploadForm && analyzeSubmitBtn) {
+    uploadForm.addEventListener("submit", () => {
+      analyzeSubmitBtn.disabled = true;
+      analyzeSubmitBtn.innerHTML =
+        '<span class="spinner-border spinner-border-sm me-2"></span>Analyzing Leaf & Calculating Severity...';
+    });
+  }
+
+  // Quick Farmer Registration inside Upload modal
+  const quickFarmerForm = document.getElementById("quickFarmerForm");
+  if (quickFarmerForm && farmerSelect) {
+    quickFarmerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("quickFarmerError");
+      if (errBox) errBox.classList.add("d-none");
+      try {
+        const formData = new FormData(quickFarmerForm);
+        const resp = await fetch(quickFarmerForm.action, {
+          method: "POST",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          body: formData,
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload.success) {
+          throw new Error(payload.error || "Could not register farmer.");
+        }
+        const f = payload.farmer;
+        const opt = document.createElement("option");
+        opt.value = f.id;
+        opt.setAttribute("data-crop", f.crop);
+        opt.textContent = `${f.farmer_name} — ${f.village} (${f.crop})`;
+        opt.selected = true;
+        farmerSelect.appendChild(opt);
+        farmerSelect.dispatchEvent(new Event("change"));
+        quickFarmerForm.reset();
+        const modalEl = document.getElementById("quickFarmerModal");
+        if (modalEl && window.bootstrap) {
+          bootstrap.Modal.getInstance(modalEl).hide();
+        }
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err.message;
+          errBox.classList.remove("d-none");
+        }
+      }
+    });
+  }
+
+  // Dynamic Fertilizer Billing Calculator
+  const billingTableBody = document.getElementById("billingItemsBody");
+  const addBillRowBtn = document.getElementById("addBillRowBtn");
+  const discountInput = document.getElementById("billDiscountInput");
+
+  function recalculateBill() {
+    if (!billingTableBody) return;
+    let subtotal = 0;
+    billingTableBody.querySelectorAll("tr").forEach((row) => {
+      const select = row.querySelector(".bill-fert-select");
+      const qtyInput = row.querySelector(".bill-qty-input");
+      const priceCell = row.querySelector(".bill-unit-price");
+      const totalCell = row.querySelector(".bill-line-total");
+      const opt = select && select.options[select.selectedIndex];
+      const price = opt ? parseFloat(opt.getAttribute("data-price") || "0") : 0;
+      const qty = qtyInput ? parseFloat(qtyInput.value || "0") : 0;
+      const lineTotal = price * (qty > 0 ? qty : 0);
+      subtotal += lineTotal;
+      if (priceCell) priceCell.textContent = `₹${price.toFixed(2)}`;
+      if (totalCell) totalCell.textContent = `₹${lineTotal.toFixed(2)}`;
+    });
+
+    const discount = discountInput ? Math.max(0, parseFloat(discountInput.value || "0")) : 0;
+    const taxable = Math.max(0, subtotal - discount);
+    const gst = taxable * 0.05;
+    const grandTotal = taxable + gst;
+
+    const subEl = document.getElementById("billSubtotalDisplay");
+    const gstEl = document.getElementById("billGstDisplay");
+    const grandEl = document.getElementById("billTotalDisplay");
+    if (subEl) subEl.textContent = `₹${subtotal.toFixed(2)}`;
+    if (gstEl) gstEl.textContent = `₹${gst.toFixed(2)}`;
+    if (grandEl) grandEl.textContent = `₹${grandTotal.toFixed(2)}`;
+  }
+
+  if (billingTableBody) {
+    billingTableBody.addEventListener("change", recalculateBill);
+    billingTableBody.addEventListener("input", recalculateBill);
+    billingTableBody.addEventListener("click", (e) => {
+      if (e.target.closest(".remove-bill-row")) {
+        const rows = billingTableBody.querySelectorAll("tr");
+        if (rows.length > 1) {
+          e.target.closest("tr").remove();
+          recalculateBill();
+        }
+      }
+    });
+    if (discountInput) discountInput.addEventListener("input", recalculateBill);
+    if (addBillRowBtn) {
+      addBillRowBtn.addEventListener("click", () => {
+        const firstRow = billingTableBody.querySelector("tr");
+        if (firstRow) {
+          const clone = firstRow.cloneNode(true);
+          clone.querySelector(".bill-qty-input").value = "1";
+          billingTableBody.appendChild(clone);
+          recalculateBill();
+        }
+      });
+    }
+    recalculateBill();
+  }
+});
