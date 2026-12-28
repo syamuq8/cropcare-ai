@@ -1219,6 +1219,8 @@ def test_urea_dap_potash_multi_website_and_section_loader(test_env):
     assert 'id="ccTopProgress"' in dash_html
     assert 'id="ccSectionLoader"' in dash_html
     assert 'id="ccInlineSwitchSpinner"' in dash_html
+    assert "cc-leaf-scanner" in dash_html
+    assert "cc-scan-beam" in dash_html
     assert "Loading Section..." in dash_html
 
     leaf_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "healthy_paddy.jpg"), infected_fraction=0.05)

@@ -350,25 +350,26 @@ body {
   to { opacity: 1; }
 }
 
-/* Smooth Section & Navigation Loading Animations */
+/* Botanical AI Scanner Section & Navigation Loading Animations */
 .cc-top-progress {
   position: fixed;
   top: 0;
   left: 0;
-  height: 3px;
+  height: 4px;
   width: 0;
   z-index: 2050;
-  background: linear-gradient(90deg, #16a34a, #4ade80, #1b5e20);
+  background: linear-gradient(90deg, #15803d, #22c55e, #86efac, #16a34a);
   background-size: 200% 100%;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
   opacity: 0;
   pointer-events: none;
-  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
 .cc-top-progress.active {
-  width: 78%;
+  width: 82%;
   opacity: 1;
-  animation: ccShimmerBar 1s linear infinite;
+  animation: ccShimmerBar 0.9s linear infinite;
 }
 
 .cc-top-progress.done {
@@ -388,11 +389,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(243, 250, 245, 0.56);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 61, 33, 0.22);
+  backdrop-filter: blur(5px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.2s ease;
 }
 
 .cc-section-loader.visible {
@@ -400,43 +401,160 @@ body {
   pointer-events: auto;
 }
 
-.cc-loader-pill {
+.cc-loader-card {
   display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-  background: #ffffff;
+  gap: 1rem;
+  background: linear-gradient(145deg, #ffffff 0%, #f0fdf4 100%);
   color: var(--agri-dark);
-  border: 1px solid var(--agri-border);
-  box-shadow: 0 12px 32px rgba(20, 83, 45, 0.16);
-  padding: 0.75rem 1.35rem;
-  border-radius: 999px;
-  font-weight: 600;
-  font-size: 0.92rem;
+  border: 1.5px solid #86efac;
+  box-shadow: 0 18px 44px rgba(15, 61, 33, 0.22);
+  padding: 0.95rem 1.55rem;
+  border-radius: 22px;
 }
 
-.cc-loader-spinner {
-  width: 20px;
-  height: 20px;
+.cc-leaf-scanner {
+  position: relative;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 2.5px solid #dcfce7;
-  border-top-color: var(--agri-primary);
-  border-right-color: var(--agri-accent);
-  animation: ccSpin 0.65s linear infinite;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cc-pulse-ring {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(34, 197, 94, 0.45);
+  animation: ccRadarPulse 1.5s ease-out infinite;
+}
+
+.cc-orbit-arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: #16a34a;
+  border-right-color: #4ade80;
+  animation: ccSpin 0.85s linear infinite;
+}
+
+.cc-leaf-svg {
+  position: relative;
+  z-index: 2;
+  animation: ccLeafBreathe 1.4s ease-in-out infinite;
+}
+
+.cc-scan-beam {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, #22c55e, #bbf7d0, #22c55e, transparent);
+  box-shadow: 0 0 8px #22c55e;
+  z-index: 3;
+  animation: ccScanSweep 1.15s ease-in-out infinite;
+}
+
+.cc-loader-title {
+  font-weight: 700;
+  font-size: 0.94rem;
+  letter-spacing: -0.01em;
+  color: var(--agri-dark);
+}
+
+.cc-loader-dots,
+.cc-mini-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.cc-loader-dots span,
+.cc-mini-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  animation: ccDotWave 0.95s ease-in-out infinite;
+}
+
+.cc-mini-dots {
+  margin-top: 0;
+}
+
+.cc-mini-dots span {
+  width: 5px;
+  height: 5px;
+}
+
+.cc-loader-dots span:nth-child(2),
+.cc-mini-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+  background: #16a34a;
+}
+
+.cc-loader-dots span:nth-child(3),
+.cc-mini-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+  background: #14532d;
 }
 
 @keyframes ccSpin {
   to { transform: rotate(360deg); }
 }
 
-/* Smooth in-page tab/section reveal shimmer */
+@keyframes ccRadarPulse {
+  0% { opacity: 0.9; transform: scale(0.84); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+@keyframes ccLeafBreathe {
+  0%, 100% { transform: scale(0.95); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes ccScanSweep {
+  0%, 100% { top: 10px; opacity: 0.75; }
+  50% { top: 40px; opacity: 1; }
+}
+
+@keyframes ccDotWave {
+  0%, 80%, 100% { opacity: 0.35; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-4px); }
+}
+
+/* Smooth in-page tab/section reveal shimmer sweep */
 .cc-tab-transitioning {
   position: relative;
-  animation: ccSectionPulse 0.28s ease-out;
+  overflow: hidden;
+  animation: ccSectionPulse 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-tab-transitioning::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(74, 222, 128, 0.18) 50%, transparent 65%);
+  animation: ccShimmerSweep 0.38s ease-out forwards;
+  pointer-events: none;
 }
 
 @keyframes ccSectionPulse {
-  0% { opacity: 0.35; }
+  0% { opacity: 0.32; }
   100% { opacity: 1; }
+}
+
+@keyframes ccShimmerSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 /* Admin & Dashboard Alignment Polish */

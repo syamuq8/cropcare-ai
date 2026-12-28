@@ -14,12 +14,31 @@
   {% block head_extra %}{% endblock %}
 </head>
 <body>
-<!-- Top Smooth Shimmer Progress Bar & Floating Section Switch Loader -->
+<!-- Top Luminous Progress Bar & Botanical AI Scanner Transition Loader -->
 <div id="ccTopProgress" class="cc-top-progress" aria-hidden="true"></div>
 <div id="ccSectionLoader" class="cc-section-loader" aria-live="polite" aria-hidden="true">
-  <div class="cc-loader-pill">
-    <div class="cc-loader-spinner" role="status"></div>
-    <span id="ccLoaderLabel">{{ t('loading_section') }}</span>
+  <div class="cc-loader-card">
+    <div class="cc-leaf-scanner">
+      <div class="cc-pulse-ring"></div>
+      <div class="cc-orbit-arc"></div>
+      <svg class="cc-leaf-svg" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
+        <defs>
+          <linearGradient id="ccLeafGrad" x1="16" y1="14" x2="50" y2="51" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#4ade80"/>
+            <stop offset="100%" stop-color="#15803d"/>
+          </linearGradient>
+        </defs>
+        <path d="M50 14C30 14 16 26 16 45c0 2.5.4 4.8 1.2 6.8 2.4-9.2 10.2-18 21.8-23.6-8 6.8-13.8 14.8-15 22.8C37.5 51 50 39.5 50 14z"
+              fill="url(#ccLeafGrad)"/>
+      </svg>
+      <div class="cc-scan-beam"></div>
+    </div>
+    <div class="d-flex flex-column align-items-start">
+      <span id="ccLoaderLabel" class="cc-loader-title" data-default="{{ t('loading_section') }}">{{ t('loading_section') }}</span>
+      <div class="cc-loader-dots" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -114,8 +133,8 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <span id="ccInlineSwitchSpinner" class="badge bg-success-subtle text-success-emphasis d-none align-items-center gap-1 px-2 py-1">
-          <span class="spinner-border spinner-border-sm" style="width:0.75rem;height:0.75rem;" role="status"></span>
+        <span id="ccInlineSwitchSpinner" class="badge bg-success-subtle text-success-emphasis d-none align-items-center gap-2 px-2 py-1">
+          <span class="cc-mini-dots" aria-hidden="true"><span></span><span></span><span></span></span>
           <span>{{ t('loading_section') }}</span>
         </span>
         <div class="dropdown">

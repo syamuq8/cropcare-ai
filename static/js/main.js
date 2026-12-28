@@ -8,10 +8,15 @@ document.addEventListener("DOMContentLoaded", () => {
   // Section & Page Transition Loading Animations
   const topProgress = document.getElementById("ccTopProgress");
   const sectionLoader = document.getElementById("ccSectionLoader");
+  const loaderLabel = document.getElementById("ccLoaderLabel");
   const inlineSpinner = document.getElementById("ccInlineSwitchSpinner");
   let tabPulseTimer = null;
 
-  function showPageLoader(showModalOverlay = true) {
+  function showPageLoader(showModalOverlay = true, customText = "") {
+    if (loaderLabel) {
+      const def = loaderLabel.getAttribute("data-default") || "Loading Section...";
+      loaderLabel.textContent = customText || def;
+    }
     if (topProgress) {
       topProgress.classList.remove("done");
       topProgress.classList.add("active");
@@ -38,6 +43,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sectionLoader) {
       sectionLoader.classList.remove("visible");
     }
+    if (loaderLabel) {
+      const def = loaderLabel.getAttribute("data-default");
+      if (def) loaderLabel.textContent = def;
+    }
   }
 
   window.addEventListener("pageshow", hidePageLoader);
@@ -62,7 +71,10 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const targetUrl = new URL(link.href, window.location.origin);
       if (targetUrl.origin === window.location.origin) {
-        showPageLoader(true);
+        const cleanLabel = (link.textContent || "").replace(/\s+/g, " ").trim();
+        const defText = (loaderLabel && loaderLabel.getAttribute("data-default")) || "Loading...";
+        const label = cleanLabel && cleanLabel.length <= 36 ? `${cleanLabel}...` : defText;
+        showPageLoader(true, label);
       }
     } catch (_err) {
       /* ignore malformed URLs */
@@ -73,7 +85,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("submit", (ev) => {
     const form = ev.target;
     if (!form || form.id === "quickFarmerForm") return;
-    showPageLoader(true);
+    const busyMsg =
+      form.id === "analyzeLeafForm" && window.CC_I18N && window.CC_I18N.analyzingText
+        ? window.CC_I18N.analyzingText
+        : "";
+    showPageLoader(true, busyMsg);
   });
 
   // Smooth shimmer animation when switching Upload scan mode pills
