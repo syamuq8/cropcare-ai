@@ -203,3 +203,71 @@ def create_segmentation_visualizations(bgr_img, leaf_mask, lesion_mask, lesion_c
         "leaf_contour_count": len(leaf_contours),
         "lesion_contour_count": len(lesion_contours),
     }
+
+
+def profile_lesion_symptoms(bgr_img, leaf_mask, lesion_mask, lesion_contours):
+    """
+    Deterministically classify symptomatic pixels inside lesion_mask into measurable
+    HSV/LAB visual symptom cues (chlorosis, necrotic blight, rust/canker, powdery mildew)
+    so any crop species receives transparent visual morphology evidence.
+    """
+    total_lesion_px = int(np.count_nonzero(lesion_mask))
+    total_leaf_px = max(1, int(np.count_nonzero(leaf_mask)))
+    lesion_pct_of_leaf = (total_lesion_px / total_leaf_px) * 100.0
+
+    if total_lesion_px == 0 or lesion_pct_of_leaf < 1.0:
+        return {
+            "chlorosis_pct": 0.0,
+            "necrosis_blight_pct": 0.0,
+            "rust_pustule_pct": 0.0,
+            "powdery_mildew_pct": 0.0,
+            "lesion_count": len(lesion_contours),
+            "dominant_pattern": "Healthy / Asymptomatic Foliage",
+            "inferred_disease_family": "Healthy",
+        }
+
+    hsv = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2HSV)
+    lab = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2LAB)
+    h_ch, s_ch, v_ch = cv2.split(hsv)
+    l_lab, a_lab, _ = cv2.split(lab)
+    lesion_bool = lesion_mask == 255
+
+    chlorotic = lesion_bool & (h_ch >= 18) & (h_ch < 34) & (s_ch >= 35) & (v_ch >= 45)
+    powdery = lesion_bool & (s_ch < 34) & (l_lab >= 122)
+    rust = lesion_bool & ((((h_ch >= 4) & (h_ch <= 17)) | (h_ch >= 165)) & (s_ch >= 45) & (v_ch >= 35))
+    necrotic = lesion_bool & (~chlorotic) & (~powdery) & (~rust)
+
+    chlor_pct = round((int(np.count_nonzero(chlorotic)) / total_lesion_px) * 100.0, 1)
+    powd_pct = round((int(np.count_nonzero(powdery)) / total_lesion_px) * 100.0, 1)
+    rust_pct = round((int(np.count_nonzero(rust)) / total_lesion_px) * 100.0, 1)
+    necr_pct = round(max(0.0, 100.0 - chlor_pct - powd_pct - rust_pct), 1)
+
+    scores = {
+        "Chlorosis": chlor_pct,
+        "Mildew": powd_pct,
+        "Rust": rust_pct,
+        "Necrosis": necr_pct,
+    }
+    top_cue = max(scores, key=scores.get)
+    if top_cue == "Mildew" and powd_pct >= 28.0:
+        pattern = "Powdery / Downy Mildew Coating Pattern"
+        family = "Powdery Mildew"
+    elif top_cue == "Rust" and rust_pct >= 25.0:
+        pattern = "Reddish-Brown Rust Pustule / Canker Pattern"
+        family = "Rust / Fungal Pustules"
+    elif top_cue == "Chlorosis" and chlor_pct >= 38.0:
+        pattern = "Chlorotic Yellowing / Mosaic / Nutrient Stress Pattern"
+        family = "Chlorosis / Viral or Micronutrient Stress"
+    else:
+        pattern = "Necrotic Blight / Fungal or Bacterial Spot Pattern"
+        family = "Leaf Blight / Spot"
+
+    return {
+        "chlorosis_pct": chlor_pct,
+        "necrosis_blight_pct": necr_pct,
+        "rust_pustule_pct": rust_pct,
+        "powdery_mildew_pct": powd_pct,
+        "lesion_count": len(lesion_contours),
+        "dominant_pattern": pattern,
+        "inferred_disease_family": family,
+    }

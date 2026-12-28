@@ -6,6 +6,7 @@ from severity_detection.segmentation import (
     segment_leaf_region,
     detect_diseased_regions,
     create_segmentation_visualizations,
+    profile_lesion_symptoms,
 )
 
 
@@ -54,6 +55,7 @@ def analyze_disease_severity(bgr_img, output_dir=None, base_name="leaf"):
         output_dir=output_dir,
         base_name=base_name,
     )
+    symptom_profile = profile_lesion_symptoms(bgr_img, leaf_mask, lesion_mask, lesion_contours)
 
     return {
         "total_leaf_area_px": total_leaf_area_px,
@@ -64,6 +66,7 @@ def analyze_disease_severity(bgr_img, output_dir=None, base_name="leaf"):
         "severity_label": severity_label,
         "lesion_count": viz["lesion_contour_count"],
         "leaf_contour_count": viz["leaf_contour_count"],
+        "symptom_profile": symptom_profile,
         "segmented_leaf_path": viz["segmented_leaf_path"],
         "highlighted_disease_path": viz["highlighted_disease_path"],
     }

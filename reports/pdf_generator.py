@@ -178,10 +178,14 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     sev_cat = analysis_record.get("severity_category", "R1")
     sev_pct = analysis_record.get("severity_percentage", 0.0)
     sev_label = analysis_record.get("severity_label", "Low Severity")
+    rec_top = analysis_record.get("recommendation") or {}
+    sym_prof = rec_top.get("symptom_profile") or {}
+    pattern_text = sym_prof.get("dominant_pattern") or rec_top.get("disease") or pred_text
 
     diag_data = [
-        ["AI Model Status:", "Trained MobileNetV2 CNN" if model_status == "trained" else "Untrained (CV Severity Active)", "Crop Identified:", analysis_record.get("predicted_crop") or analysis_record.get("selected_crop")],
-        ["Detected Disease:", pred_text, "Confidence Score:", conf_text],
+        ["AI Model Status:", "Trained MobileNetV2 CNN" if model_status == "trained" else "Multi-Crop OpenCV + Rules", "Crop Identified:", analysis_record.get("selected_crop") or analysis_record.get("predicted_crop")],
+        ["Condition / Disease:", pred_text, "Confidence Score:", conf_text],
+        ["Visual Symptom Pattern:", pattern_text, "Lesion Spot Count:", f"{sym_prof.get('lesion_count', 0)} contour(s)"],
         ["Total Leaf Area:", f"{analysis_record.get('total_leaf_area_px', 0):,} px", "Infected Leaf Area:", f"{analysis_record.get('infected_leaf_area_px', 0):,} px"],
         ["Disease Severity (%):", f"{sev_pct:.2f}%", "Severity Category:", f"{sev_cat} — {sev_label}"],
     ]
@@ -192,11 +196,11 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
             [
                 ("BACKGROUND", (0, 0), (0, -1), LIGHT_GREEN),
                 ("BACKGROUND", (2, 0), (2, -1), LIGHT_GREEN),
-                ("BACKGROUND", (3, 3), (3, 3), sev_bg),
+                ("BACKGROUND", (3, 4), (3, 4), sev_bg),
                 ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
                 ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
-                ("FONTNAME", (1, 3), (3, 3), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.8),
+                ("FONTNAME", (1, 4), (3, 4), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.6),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
                 ("PADDING", (0, 0), (-1, -1), 5),
             ]

@@ -29,7 +29,7 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Crop Type *</label>
+            <label class="form-label fw-semibold">Crop Type (Catalog or Any Custom Crop) *</label>
             <select name="crop" id="cropSelect" class="form-select" data-preselected="{{ selected_crop or '' }}" required>
               {% set crop_names = crops | map(attribute='name') | list %}
               {% if selected_crop and selected_crop not in crop_names %}
@@ -38,7 +38,11 @@
               {% for c in crops %}
               <option value="{{ c.name }}" {% if selected_crop == c.name %}selected{% endif %}>{{ c.name }}</option>
               {% endfor %}
+              <option value="__custom__">+ Other / Any Crop Type (Enter Custom Name)</option>
             </select>
+            <div id="customCropWrapper" class="mt-2 d-none">
+              <input type="text" id="customCropInput" name="custom_crop" class="form-control form-control-sm" placeholder="Enter any crop name (e.g. Chilli, Cotton, Potato, Wheat, Mango)">
+            </div>
           </div>
         </div>
 
@@ -71,22 +75,33 @@
           </div>
         </div>
 
-        {% if not model_status.is_trained %}
-        <div class="alert alert-warning border-0 rounded-3 small mb-3">
-          <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>AI Classifier Weights Not Yet Trained</div>
-          <p class="mb-2">
-            Trained MobileNetV2 weights were not found at <code>models/plant_disease_mobilenetv2.keras</code>.
-            The system will <strong>never generate fake predictions</strong>. OpenCV preprocessing and R1–R4 leaf severity segmentation will execute deterministically.
-            Optionally, if a shop agronomist identifies symptoms visually, select a manual field observation below for tailored nutrient advice:
+        <div class="p-3 bg-light border rounded-3 small mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold text-success-emphasis"><i class="bi bi-flower1 me-1"></i>Any Crop &amp; Disease Mode</span>
+            {% if not model_status.is_trained %}
+            <span class="badge bg-warning text-dark">CNN Untrained &bull; OpenCV + Symptom Rules Active</span>
+            {% else %}
+            <span class="badge bg-success">MobileNetV2 CNN + OpenCV Symptom Active</span>
+            {% endif %}
+          </div>
+          <p class="text-muted mb-2">
+            OpenCV leaf segmentation, visual symptom morphology (chlorosis, necrosis, rust, powdery mildew), and R1–R4 fertilizer advisory work on <strong>any plant crop</strong>.
+            Optionally select a catalog condition or type <strong>any custom disease/symptom</strong> below:
           </p>
-          <select name="manual_disease_observation" class="form-select form-select-sm">
-            <option value="">-- Leave Unclassified (Pure OpenCV Severity Analysis) --</option>
-            {% for d in diseases %}
-            <option value="{{ d.name }}">{{ d.crop_name }} — {{ d.name }} ({{ d.pathogen_type }})</option>
-            {% endfor %}
-          </select>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <select name="manual_disease_observation" class="form-select form-select-sm">
+                <option value="">-- Auto-Analyze via CNN + OpenCV Symptom Profile --</option>
+                {% for d in diseases %}
+                <option value="{{ d.name }}">{{ d.crop_name }} — {{ d.name }} ({{ d.pathogen_type }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <input type="text" name="custom_disease_observation" class="form-control form-control-sm" placeholder="Or enter ANY disease (e.g. Powdery Mildew, Anthracnose, Wheat Rust)">
+            </div>
+          </div>
         </div>
-        {% endif %}
 
         <div class="mb-3">
           <label class="form-label fw-semibold small">Shop Counter / Field Notes (Optional)</label>

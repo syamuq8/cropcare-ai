@@ -134,11 +134,28 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Auto-select farmer's default crop when farmer changes on Upload page
+  // Auto-select farmer's default crop when farmer changes & toggle custom crop input on Upload page
   const farmerSelect = document.getElementById("farmerSelect");
   const cropSelect = document.getElementById("cropSelect");
+  const customCropWrapper = document.getElementById("customCropWrapper");
+  const customCropInput = document.getElementById("customCropInput");
+
+  function syncCustomCropVisibility() {
+    if (!cropSelect || !customCropWrapper || !customCropInput) return;
+    const isCustom = cropSelect.value === "__custom__";
+    customCropWrapper.classList.toggle("d-none", !isCustom);
+    customCropInput.required = isCustom;
+    if (!isCustom) customCropInput.value = "";
+  }
+
+  if (cropSelect && customCropWrapper) {
+    cropSelect.addEventListener("change", syncCustomCropVisibility);
+    syncCustomCropVisibility();
+  }
+
   if (farmerSelect && cropSelect) {
     farmerSelect.addEventListener("change", () => {
+      if (cropSelect.value === "__custom__") return;
       const selectedOpt = farmerSelect.options[farmerSelect.selectedIndex];
       const farmerCrop = selectedOpt ? selectedOpt.getAttribute("data-crop") : "";
       if (farmerCrop) {
@@ -149,6 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         }
       }
+      syncCustomCropVisibility();
     });
   }
 

@@ -27,7 +27,7 @@ def parse_class_label(class_key):
         "Maize": "Maize",
         "Banana": "Banana",
     }
-    crop_name = crop_map.get(crop_raw, crop_raw)
+    crop_name = crop_map.get(crop_raw, crop_raw.replace("_", " ").strip())
     disease_clean = disease_raw.replace("_", " ").strip()
     is_healthy = "healthy" in disease_clean.lower()
     if is_healthy:

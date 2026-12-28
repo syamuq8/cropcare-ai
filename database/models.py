@@ -606,6 +606,23 @@ def create_crop(name, scientific_name, typical_stages, description, db_path=None
         return cur.lastrowid
 
 
+def ensure_crop_exists(crop_name, db_path=None):
+    """Return canonical crop name, inserting custom user-entered crops idempotently into catalog."""
+    clean = validate_non_empty(crop_name, "Crop Name")
+    with db_session(db_path) as conn:
+        row = conn.execute("SELECT name FROM crops WHERE LOWER(name) = LOWER(?)", (clean,)).fetchone()
+        if row:
+            return row["name"]
+        conn.execute(
+            """
+            INSERT INTO crops (name, scientific_name, typical_stages, description, is_supported)
+            VALUES (?, '', 'Seedling,Vegetative,Flowering,Maturity', 'Added dynamically via leaf analysis', 1)
+            """,
+            (clean,),
+        )
+        return clean
+
+
 def update_crop(crop_id, name, scientific_name, typical_stages, description="", is_supported=1, db_path=None):
     name = validate_non_empty(name, "Crop Name")
     typical_stages = validate_non_empty(typical_stages or "Vegetative,Flowering,Maturity", "Growth Stages")

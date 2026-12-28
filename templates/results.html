@@ -64,10 +64,9 @@
       </div>
       {% else %}
       <div class="alert alert-warning border-0 small mb-3">
-        <strong>Honest Model Status:</strong> No trained MobileNetV2 weights exist in <code>models/</code> yet.
-        Disease classification and confidence are intentionally omitted rather than fabricated.
-        {% if rec.disease and 'Unclassified' not in rec.disease %}
-        <div class="mt-2"><strong>Manual Field Observation Used for Advisory:</strong> {{ rec.disease }}</div>
+        <strong>Multi-Crop Analysis Active:</strong> OpenCV measured lesion morphology on <strong>{{ analysis.selected_crop }}</strong>.
+        {% if rec.disease %}
+        <div class="mt-1"><strong>Condition / Symptom Advisory Used:</strong> {{ rec.disease }}</div>
         {% endif %}
       </div>
       <div class="row g-2 small">
@@ -75,6 +74,23 @@
         <div class="col-6 p-2 bg-light rounded"><strong>Growth Stage:</strong> {{ analysis.crop_growth_stage }}</div>
         <div class="col-6 p-2 bg-light rounded"><strong>Soil Type:</strong> {{ analysis.soil_type }}</div>
         <div class="col-6 p-2 bg-light rounded"><strong>Land Area:</strong> {{ analysis.land_area }} {{ analysis.land_unit }}</div>
+      </div>
+      {% endif %}
+
+      {% set sp = rec.get('symptom_profile', {}) %}
+      {% if sp and sp.get('dominant_pattern') %}
+      <div class="mt-3 p-3 bg-light rounded-3 border small">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong class="text-success-emphasis"><i class="bi bi-eye me-1"></i>OpenCV Lesion Symptom Profile</strong>
+          <span class="badge bg-white text-dark border">{{ sp.lesion_count }} Spot(s)</span>
+        </div>
+        <div class="fw-semibold mb-2">{{ sp.dominant_pattern }}</div>
+        <div class="row g-2 text-center">
+          <div class="col-3"><div class="p-1 bg-white rounded border"><div class="text-muted" style="font-size:0.7rem;">Necrosis/Blight</div><strong>{{ sp.necrosis_blight_pct }}%</strong></div></div>
+          <div class="col-3"><div class="p-1 bg-white rounded border"><div class="text-muted" style="font-size:0.7rem;">Chlorosis</div><strong>{{ sp.chlorosis_pct }}%</strong></div></div>
+          <div class="col-3"><div class="p-1 bg-white rounded border"><div class="text-muted" style="font-size:0.7rem;">Rust/Pustule</div><strong>{{ sp.rust_pustule_pct }}%</strong></div></div>
+          <div class="col-3"><div class="p-1 bg-white rounded border"><div class="text-muted" style="font-size:0.7rem;">Mildew</div><strong>{{ sp.powdery_mildew_pct }}%</strong></div></div>
+        </div>
       </div>
       {% endif %}
     </div>

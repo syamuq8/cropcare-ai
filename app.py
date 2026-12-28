@@ -43,6 +43,7 @@ from database.models import (
     delete_fertilizer,
     delete_recommendation_rule,
     delete_user,
+    ensure_crop_exists,
     get_analysis_by_id,
     get_dashboard_analytics,
     get_default_shop_owner,
@@ -748,8 +749,10 @@ def create_app(test_config=None):
         db_path = app.config.get("DATABASE_PATH")
         farmer_id = request.form.get("farmer_id", type=int)
         selected_crop = request.form.get("crop", "").strip()
+        custom_crop = request.form.get("custom_crop", "").strip()
         notes = request.form.get("notes", "").strip()
         manual_observation = request.form.get("manual_disease_observation", "").strip()
+        custom_disease = request.form.get("custom_disease_observation", "").strip()
 
         if session.get("role") == "farmer":
             own_farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
@@ -761,8 +764,11 @@ def create_app(test_config=None):
             flash("Please select or register a farmer before uploading a leaf image.", "danger")
             return redirect(url_for("upload_page"))
 
+        if selected_crop == "__custom__" or custom_crop:
+            selected_crop = custom_crop or farmer["crop"]
         if not selected_crop:
             selected_crop = farmer["crop"]
+        selected_crop = ensure_crop_exists(selected_crop, db_path=db_path)
 
         file = request.files.get("leaf_image")
         if not file or not file.filename:
@@ -813,17 +819,15 @@ def create_app(test_config=None):
                 except Exception:
                     pass
 
-            # Module 8: Rule-Based Agronomic Fertilizer & Disease Management Recommendation
-            advisory_disease = pred_res["predicted_disease"]
-            if not pred_res["is_trained"] and manual_observation:
-                advisory_disease = manual_observation
-                if notes:
-                    notes = f"{notes} | Manual field observation used for advisory: {manual_observation}"
-                else:
-                    notes = f"Manual field observation used for advisory (AI model untrained): {manual_observation}"
+            # Module 8: Universal Agronomic Fertilizer & Disease Management Recommendation
+            observed_disease = custom_disease or manual_observation
+            advisory_disease = observed_disease or pred_res["predicted_disease"]
+            if observed_disease:
+                tag = f"Field/custom disease input used for advisory: {observed_disease}"
+                notes = f"{notes} | {tag}" if notes else tag
 
             recommendation = generate_recommendation(
-                crop=pred_res["predicted_crop"] or selected_crop,
+                crop=selected_crop or pred_res["predicted_crop"],
                 disease_name=advisory_disease,
                 severity_category=sev_res["severity_category"],
                 severity_percentage=sev_res["severity_percentage"],
@@ -838,6 +842,7 @@ def create_app(test_config=None):
                 model_trained=pred_res["is_trained"],
                 shop_owner_id=_active_shop_owner_id(),
                 db_path=db_path,
+                symptom_profile=sev_res.get("symptom_profile"),
             )
 
             # Upload images in parallel to permanent Vercel Blob storage when configured

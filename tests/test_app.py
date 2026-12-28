@@ -760,4 +760,73 @@ def test_admin_all_entities_editable_and_modal_safety(test_env):
     assert "editAdminFarmerModal" in dash_html
 
 
+def test_universal_any_crop_and_any_disease_analysis(test_env):
+    """Verify ANY arbitrary crop & disease name works through CV symptom profiling, advisory, upload, and PDF."""
+    from database.models import list_crops, list_farmer_crops
+
+    app, db_path, tmpdir = test_env
+
+    # 1. Verify universal rule engine across completely diverse crops & diseases
+    diverse_cases = [
+        ("Potato", "Powdery Mildew", "R1", 18.0),
+        ("Wheat", "Yellow Rust", "R2", 41.0),
+        ("Mango", "Anthracnose", "R3", 64.0),
+        ("Cotton", "Root Wilt", "R4", 81.0),
+        ("Onion", "Iron Deficiency", "R1", 15.0),
+        ("Grapes", "Downy Mildew", "R2", 34.0),
+    ]
+    for crop_name, dis_name, sev_cat, sev_pct in diverse_cases:
+        rec = generate_recommendation(
+            crop=crop_name,
+            disease_name=dis_name,
+            severity_category=sev_cat,
+            severity_percentage=sev_pct,
+            soil_type="Red Loamy",
+            crop_growth_stage="Vegetative",
+            db_path=db_path,
+        )
+        assert rec["fertilizer_justified"] is True
+        assert rec["crop"] == crop_name
+        assert rec["disease"] == dis_name
+        assert len(rec["nutrient_management"]["recommended_products"]) >= 1
+        assert len(rec["nutrient_management"]["web_scraped_listings"]) >= 1
+
+    # 2. End-to-end web upload with custom crop ('__custom__' -> 'Strawberry') and custom disease ('Powdery Mildew')
+    client = app.test_client()
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+
+    upload_page_html = client.get("/upload").data.decode("utf-8")
+    assert 'value="__custom__"' in upload_page_html
+    assert "Any Crop &amp; Disease Mode" in upload_page_html
+
+    leaf_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "strawberry_mildew.jpg"), infected_fraction=0.36)
+    with open(leaf_path, "rb") as fh:
+        resp = client.post(
+            "/analyze",
+            data={
+                "farmer_id": "1",
+                "crop": "__custom__",
+                "custom_crop": "Strawberry",
+                "custom_disease_observation": "Powdery Mildew",
+                "leaf_image": (fh, "strawberry_mildew.jpg"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert resp.status_code == 200
+    assert b"Strawberry" in resp.data
+    assert b"Powdery Mildew" in resp.data
+    assert b"OpenCV Lesion Symptom Profile" in resp.data
+    assert b"4-Image Pipeline" in resp.data
+
+    # Verify custom crop automatically persists in catalog & farmer's crops + PDF downloads cleanly
+    assert any(c["name"] == "Strawberry" for c in list_crops(db_path=db_path))
+    assert any(fc["crop_name"] == "Strawberry" for fc in list_farmer_crops(1, db_path=db_path))
+
+    pdf_resp = client.get("/reports/1/download")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.data[:4] == b"%PDF"
+
+
+
 
