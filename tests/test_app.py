@@ -1161,6 +1161,83 @@ def test_ai_pest_detection_damage_management_and_fertilizers(test_env):
     assert "తెల్లదోమ" in te_html
 
 
+def test_urea_dap_potash_multi_website_and_section_loader(test_env):
+    """Verify multi-website Urea/DAP/Potash scraped products, agronomic suitability, and section loading animations."""
+    from database.models import list_scraped_fertilizers
+
+    app, db_path, tmpdir = test_env
+    scraped = list_scraped_fertilizers(db_path=db_path)
+
+    # 1. Verify Urea, DAP, and Potash each have multi-website listings with images, prices, and descriptions
+    urea_sites = {r["source_site"] for r in scraped if "Urea" in r["fertilizer_key"]}
+    dap_sites = {r["source_site"] for r in scraped if "DAP" in r["fertilizer_key"]}
+    potash_sites = {r["source_site"] for r in scraped if "Potash" in r["fertilizer_key"]}
+    assert len(urea_sites) >= 2
+    assert len(dap_sites) >= 4
+    assert len(potash_sites) >= 4
+
+    # 2. Healthy crop -> Urea, DAP, and Potash are all suitable & recommended with scraped pricing
+    rec_healthy = generate_recommendation(
+        crop="Paddy/Rice",
+        disease_name="Healthy",
+        severity_category="R1",
+        severity_percentage=3.0,
+        soil_type="Clay Loam",
+        crop_growth_stage="Tillering",
+        soil_nutrients={"soil_n": 180.0, "soil_p": 15.0, "soil_k": 100.0},
+        db_path=db_path,
+    )
+    suit_healthy = rec_healthy["nutrient_management"]["core_npk_suitability"]
+    assert suit_healthy["urea"]["suitable"] is True
+    assert suit_healthy["dap"]["suitable"] is True
+    assert suit_healthy["potash"]["suitable"] is True
+    prod_names_healthy = {p["name"] for p in rec_healthy["nutrient_management"]["recommended_products"]}
+    assert "Neem Coated Urea" in prod_names_healthy
+    assert "Diammonium Phosphate (DAP)" in prod_names_healthy
+    assert "Muriate of Potash (MOP)" in prod_names_healthy
+
+    # 3. Diseased crop (Rice Blast R2) -> Potash Highly Suitable, DAP Suitable in Tillering, Urea Withheld/Cautioned
+    rec_blast = generate_recommendation(
+        crop="Paddy/Rice",
+        disease_name="Rice Blast",
+        severity_category="R2",
+        severity_percentage=36.0,
+        soil_type="Clay Loam",
+        crop_growth_stage="Tillering",
+        db_path=db_path,
+    )
+    suit_blast = rec_blast["nutrient_management"]["core_npk_suitability"]
+    assert suit_blast["potash"]["suitable"] is True
+    assert suit_blast["dap"]["suitable"] is True
+    assert suit_blast["urea"]["suitable"] is False
+
+    # 4. Verify UI suitability panel & section-switching loading animations (English, Telugu, Hindi)
+    client = app.test_client()
+    client.post("/login", data={"identifier": "admin", "password": "Admin@123"})
+
+    dash_html = client.get("/admin/dashboard").data.decode("utf-8")
+    assert 'id="ccTopProgress"' in dash_html
+    assert 'id="ccSectionLoader"' in dash_html
+    assert 'id="ccInlineSwitchSpinner"' in dash_html
+    assert "Loading Section..." in dash_html
+
+    leaf_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "healthy_paddy.jpg"), infected_fraction=0.05)
+    with open(leaf_path, "rb") as fh:
+        res_html = client.post(
+            "/analyze",
+            data={"farmer_id": "2", "crop": "Paddy/Rice", "manual_disease_observation": "Healthy", "leaf_image": (fh, "healthy_paddy.jpg")},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        ).data.decode("utf-8")
+    assert "Suitability Guide: Urea, DAP &amp; Potash" in res_html
+    assert "Neem Coated Urea" in res_html
+
+    # Telugu & Hindi loader strings
+    assert "విభాగం లోడ్ అవుతోంది..." in client.get("/set-language/te?next=/admin/dashboard", follow_redirects=True).data.decode("utf-8")
+    assert "अनुभाग लोड हो रहा है..." in client.get("/set-language/hi?next=/admin/dashboard", follow_redirects=True).data.decode("utf-8")
+
+
+
 
 
 

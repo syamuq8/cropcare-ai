@@ -513,6 +513,110 @@ def _evaluate_soil_context(soil_type, growth_stage, soil_nutrients):
     return notes, npk_summary
 
 
+def _evaluate_npk_suitability(
+    crop,
+    disease_text,
+    severity_category,
+    is_healthy,
+    growth_stage,
+    soil_nutrients=None,
+    pest_result=None,
+):
+    """
+    Evaluate suitability of Urea (46-0-0), DAP (18-46-0), and Potash (MOP 0-0-60 / SOP 0-0-50)
+    based on crop, disease/pest pathology, severity tier, growth stage, and Soil Health Card.
+    """
+    sn = soil_nutrients or {}
+    low_dis = (disease_text or "").lower()
+    stage_low = (growth_stage or "").lower()
+    pest_active = bool(pest_result and pest_result.get("pest_detected"))
+
+    n_val = float(sn["soil_n"]) if sn.get("soil_n") not in (None, "") else None
+    p_val = float(sn["soil_p"]) if sn.get("soil_p") not in (None, "") else None
+    k_val = float(sn["soil_k"]) if sn.get("soil_k") not in (None, "") else None
+
+    nitrogen_aggravated = any(
+        k in low_dis for k in ("blast", "blight", "mildew", "rot", "rust", "virus", "curl", "tungro", "sigatoka")
+    )
+    if is_healthy:
+        urea_suitability = {
+            "fertilizer_key": "Neem Coated Urea",
+            "label": "Urea (46-0-0 / Liquid-N)",
+            "suitable": True,
+            "status_key": "suitable_badge",
+            "status": "Suitable",
+            "reason": "Healthy foliage detected — apply split Neem Coated Urea or Liquid-N matched to vegetative stage per Leaf Color Chart.",
+        }
+    elif (not nitrogen_aggravated and not pest_active and severity_category == "R1" and (n_val is not None and n_val < 240)):
+        urea_suitability = {
+            "fertilizer_key": "Neem Coated Urea",
+            "label": "Urea (46-0-0 / Liquid-N)",
+            "suitable": True,
+            "status_key": "suitable_badge",
+            "status": "Suitable (Mild Split Only)",
+            "reason": f"Low Soil N ({n_val:.0f} kg/ha) at mild R1 stress — use light split Urea/Liquid-N; avoid heavy nitrogen surge.",
+        }
+    else:
+        urea_suitability = {
+            "fertilizer_key": "Neem Coated Urea",
+            "label": "Urea (46-0-0 / Liquid-N)",
+            "suitable": False,
+            "status_key": "caution_withhold_badge",
+            "status": "Caution / Withhold",
+            "reason": (
+                "Withhold heavy Urea top-dressing during active foliar lesions or sap-sucking pests — "
+                "excess soft nitrogen accelerates Blast, Blight, Whitefly, and BPH outbreaks."
+            ),
+        }
+
+    early_root_stage = any(s in stage_low for s in ("seedling", "establishment", "tillering", "vegetative", "squaring"))
+    root_damage = any(k in low_dis for k in ("wilt", "root", "damping", "rot")) or severity_category == "R4"
+    dap_suitable = is_healthy or early_root_stage or root_damage or (p_val is not None and p_val < 22)
+    if dap_suitable:
+        dap_reason = (
+            f"Suitable for root vigor and phosphorus replenishment during {growth_stage or 'crop establishment'}"
+            + (f" (Low Soil P: {p_val:.0f} kg/ha)." if p_val is not None and p_val < 22 else "; apply in soil away from Zinc Sulphate passes.")
+        )
+        dap_status = "Suitable"
+        dap_key = "suitable_badge"
+    else:
+        dap_status = "Basal Only"
+        dap_key = "basal_only_badge"
+        dap_reason = (
+            f"Crop is at {growth_stage or 'reproductive'} stage; prioritize soluble potash/micronutrients over late-stage granular DAP."
+        )
+    dap_suitability = {
+        "fertilizer_key": "Diammonium Phosphate (DAP)",
+        "label": "DAP (18-46-0 / Bio-DAP)",
+        "suitable": dap_suitable,
+        "status_key": dap_key,
+        "status": dap_status,
+        "reason": dap_reason,
+    }
+
+    is_vegetable_fruit = any(k in (crop or "").lower() for k in ("tomato", "chilli", "banana", "grape", "strawberry", "potato", "onion"))
+    potash_key = "Sulphate of Potash (SOP)" if is_vegetable_fruit else "Muriate of Potash (MOP)"
+    potash_reason = (
+        f"Highly suitable at {severity_category} ({crop}): Potassium thickens cell walls, aids stomatal stress recovery, and supports "
+        + ("pest resilience" if pest_active else "foliar disease tolerance")
+        + (f" (Low Soil K: {k_val:.0f} kg/ha)." if k_val is not None and k_val < 140 else ".")
+    )
+    potash_suitability = {
+        "fertilizer_key": potash_key,
+        "label": f"Potash ({'SOP 0-0-50' if is_vegetable_fruit else 'MOP 0-0-60'})",
+        "suitable": True,
+        "status_key": "highly_suitable_badge",
+        "status": "Highly Suitable",
+        "reason": potash_reason,
+    }
+
+    return {
+        "urea": urea_suitability,
+        "dap": dap_suitability,
+        "potash": potash_suitability,
+    }
+
+
 def _fetch_db_recommendations(crop, disease_name, severity_category, db_path=None):
     """Query curated recommendations stored in SQLite (allows Admin customization)."""
     with db_session(db_path) as conn:
@@ -560,6 +664,15 @@ def generate_recommendation(
     effective_disease = (disease_name or "").strip() or None
     is_viral = bool(effective_disease and ("virus" in effective_disease.lower() or "curl" in effective_disease.lower() or "mosaic" in effective_disease.lower()))
     is_healthy = bool(effective_disease and effective_disease.lower() == "healthy")
+    core_npk = _evaluate_npk_suitability(
+        crop=crop,
+        disease_text=effective_disease,
+        severity_category=severity_category,
+        is_healthy=is_healthy,
+        growth_stage=crop_growth_stage,
+        soil_nutrients=soil_nutrients,
+        pest_result=pest_result,
+    )
 
     # Exact seeded rule first, otherwise universal pathogen/crop-family resolver (never None)
     rule = DISEASE_AGRONOMIC_RULES.get(effective_disease) if effective_disease else None
@@ -608,7 +721,7 @@ def generate_recommendation(
     crop_matrix_picks = list(CROP_SEVERITY_FERTILIZERS.get(matrix_key, CROP_SEVERITY_FERTILIZERS["_default"]).get(severity_category, []))
 
     target_names = []
-    # When a crop pest is detected or explicitly scanned, prioritize its crop-isolated pest-recovery & neem inputs
+    # 1. When a crop pest is detected or explicitly scanned, prioritize its crop-isolated pest-recovery & neem inputs
     if pest_result and pest_result.get("pest_detected"):
         for pfert in pest_result.get("recommended_fertilizers", []):
             if pfert not in target_names and not ("Urea" in pfert and severity_category in ("R2", "R3", "R4")):
@@ -616,16 +729,24 @@ def generate_recommendation(
             if len(target_names) >= 2:
                 break
 
-    # Top description-scored crop-valid scraped keys first when explicit disease matched or crop is exclusive
+    # 2. Top description-scored crop-valid specialty scraped keys (up to 2)
     for srow in scored_scraped:
         fkey = srow["fertilizer_key"]
         if severity_category in {t.strip() for t in (srow.get("severity_tiers") or "").upper().split(",") if t.strip()}:
             if fkey not in target_names and not (not is_healthy and "Urea" in fkey and severity_category in ("R2", "R3", "R4")):
                 target_names.append(fkey)
-        if len(target_names) >= 3:
+        if len(target_names) >= (4 if (pest_result and pest_result.get("pest_detected")) else 2):
             break
 
-    # Ensure severity-tier crop defaults & any crop-valid DB recommendations are included cleanly
+    # 3. Guarantee agronomically suitable Core Urea / DAP / Potash picks matched to crop, stage, & soil NPK
+    if core_npk["potash"]["fertilizer_key"] not in target_names:
+        target_names.append(core_npk["potash"]["fertilizer_key"])
+    if core_npk["dap"]["suitable"] and "Diammonium Phosphate (DAP)" not in target_names:
+        target_names.append("Diammonium Phosphate (DAP)")
+    if core_npk["urea"]["suitable"] and "Neem Coated Urea" not in target_names:
+        target_names.append("Neem Coated Urea")
+
+    # 4. Fill remaining slots with severity-tier crop defaults & any crop-valid DB recommendations
     for fname in crop_matrix_picks:
         if fname not in target_names:
             target_names.append(fname)
@@ -635,7 +756,7 @@ def generate_recommendation(
             if not is_healthy and "Urea" in fname and severity_category in ("R2", "R3", "R4"):
                 continue
             target_names.append(fname)
-    target_names = target_names[:4]
+    target_names = target_names[:6]
 
     scraped_by_key = {}
     for srow in scored_scraped:
@@ -769,6 +890,7 @@ def generate_recommendation(
             "recommended_quantity_note": db_specific["recommended_quantity_note"] if db_specific else rule["quantity_note"],
             "soil_and_stage_notes": soil_notes,
             "soil_npk_summary": npk_summary,
+            "core_npk_suitability": core_npk,
             "recommended_products": matched_products,
             "web_scraped_listings": web_listings,
             "scraped_sites": sorted({w["source_site"] for w in web_listings}),

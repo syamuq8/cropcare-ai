@@ -350,6 +350,95 @@ body {
   to { opacity: 1; }
 }
 
+/* Smooth Section & Navigation Loading Animations */
+.cc-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0;
+  z-index: 2050;
+  background: linear-gradient(90deg, #16a34a, #4ade80, #1b5e20);
+  background-size: 200% 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.cc-top-progress.active {
+  width: 78%;
+  opacity: 1;
+  animation: ccShimmerBar 1s linear infinite;
+}
+
+.cc-top-progress.done {
+  width: 100%;
+  opacity: 0;
+}
+
+@keyframes ccShimmerBar {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.cc-section-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 2040;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(243, 250, 245, 0.56);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.cc-section-loader.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cc-loader-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: #ffffff;
+  color: var(--agri-dark);
+  border: 1px solid var(--agri-border);
+  box-shadow: 0 12px 32px rgba(20, 83, 45, 0.16);
+  padding: 0.75rem 1.35rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.cc-loader-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid #dcfce7;
+  border-top-color: var(--agri-primary);
+  border-right-color: var(--agri-accent);
+  animation: ccSpin 0.65s linear infinite;
+}
+
+@keyframes ccSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Smooth in-page tab/section reveal shimmer */
+.cc-tab-transitioning {
+  position: relative;
+  animation: ccSectionPulse 0.28s ease-out;
+}
+
+@keyframes ccSectionPulse {
+  0% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
 /* Admin & Dashboard Alignment Polish */
 .chart-box {
   position: relative;

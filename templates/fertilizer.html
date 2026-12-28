@@ -232,7 +232,7 @@
   </div>
   {% if scraped_offers %}
   <div class="row g-3">
-    {% for offer in scraped_offers[:12] %}
+    {% for offer in scraped_offers[:24] %}
     <div class="col-md-6 col-xl-4">
       <div class="border rounded-3 p-3 h-100 bg-light d-flex gap-3 align-items-center">
         <img src="{{ offer.image_url or '/static/images/fertilizers/fertilizer-pack.svg' }}"

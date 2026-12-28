@@ -321,6 +321,28 @@
       </div>
       {% endif %}
 
+      {% set core_npk = nutrient.get('core_npk_suitability', {}) %}
+      {% if core_npk %}
+      <div class="p-3 bg-light rounded-3 border small mb-3">
+        <div class="fw-bold text-success-emphasis mb-2"><i class="bi bi-check2-all me-1"></i>{{ t('npk_suitability_title') }}</div>
+        <div class="row g-2">
+          {% for npk_item in [core_npk.get('urea'), core_npk.get('dap'), core_npk.get('potash')] if npk_item %}
+          <div class="col-md-4">
+            <div class="p-2 bg-white rounded border h-100">
+              <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                <strong class="small">{{ npk_item.label }}</strong>
+                <span class="badge {% if npk_item.suitable %}bg-success{% else %}bg-warning text-dark{% endif %}" style="font-size:0.68rem;">
+                  {{ t(npk_item.status_key or 'suitable_badge') }}
+                </span>
+              </div>
+              <div class="text-muted" style="font-size:0.74rem;">{{ npk_item.reason }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
         <h6 class="small fw-bold text-uppercase text-muted mb-0">{{ t('recommended_fertilizers_title') }} {{ tr_term(analysis.selected_crop) }} ({{ analysis.severity_percentage }}% &bull; {{ analysis.severity_category }})</h6>
         {% if nutrient.scraped_sites %}

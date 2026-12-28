@@ -5,6 +5,95 @@
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Section & Page Transition Loading Animations
+  const topProgress = document.getElementById("ccTopProgress");
+  const sectionLoader = document.getElementById("ccSectionLoader");
+  const inlineSpinner = document.getElementById("ccInlineSwitchSpinner");
+  let tabPulseTimer = null;
+
+  function showPageLoader(showModalOverlay = true) {
+    if (topProgress) {
+      topProgress.classList.remove("done");
+      topProgress.classList.add("active");
+    }
+    if (inlineSpinner) {
+      inlineSpinner.classList.remove("d-none");
+      inlineSpinner.classList.add("d-inline-flex");
+    }
+    if (sectionLoader && showModalOverlay) {
+      sectionLoader.classList.add("visible");
+    }
+  }
+
+  function hidePageLoader() {
+    if (topProgress) {
+      topProgress.classList.remove("active");
+      topProgress.classList.add("done");
+      setTimeout(() => topProgress.classList.remove("done"), 250);
+    }
+    if (inlineSpinner) {
+      inlineSpinner.classList.add("d-none");
+      inlineSpinner.classList.remove("d-inline-flex");
+    }
+    if (sectionLoader) {
+      sectionLoader.classList.remove("visible");
+    }
+  }
+
+  window.addEventListener("pageshow", hidePageLoader);
+
+  // Trigger smooth loading transition on internal navigation / sidebar / language links
+  document.addEventListener("click", (ev) => {
+    const link = ev.target.closest("a[href]");
+    if (!link) return;
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const href = link.getAttribute("href") || "";
+    if (
+      !href ||
+      href.startsWith("#") ||
+      href.startsWith("javascript:") ||
+      link.hasAttribute("download") ||
+      link.getAttribute("target") === "_blank" ||
+      link.getAttribute("data-bs-toggle") ||
+      href.includes("/download")
+    ) {
+      return;
+    }
+    try {
+      const targetUrl = new URL(link.href, window.location.origin);
+      if (targetUrl.origin === window.location.origin) {
+        showPageLoader(true);
+      }
+    } catch (_err) {
+      /* ignore malformed URLs */
+    }
+  });
+
+  // Trigger smooth loading pulse on form submissions (excluding AJAX forms)
+  document.addEventListener("submit", (ev) => {
+    const form = ev.target;
+    if (!form || form.id === "quickFarmerForm") return;
+    showPageLoader(true);
+  });
+
+  // Smooth shimmer animation when switching Upload scan mode pills
+  document.querySelectorAll('input[name="scan_mode"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      const box = radio.closest(".agri-card") || radio.closest("form");
+      if (box) {
+        box.classList.remove("cc-tab-transitioning");
+        void box.offsetWidth;
+        box.classList.add("cc-tab-transitioning");
+      }
+      if (topProgress) {
+        topProgress.classList.remove("done");
+        topProgress.classList.add("active");
+        clearTimeout(tabPulseTimer);
+        tabPulseTimer = setTimeout(hidePageLoader, 240);
+      }
+    });
+  });
+
   // Ensure every Bootstrap modal is a direct child of <body> so no parent stacking context or overflow clips it
   document.querySelectorAll(".modal").forEach((modalEl) => {
     if (modalEl.parentElement !== document.body) {
@@ -12,7 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Sync Bootstrap nav tabs with URL hash and persist active tab on click
+  // Sync Bootstrap nav tabs with URL hash and animate section transitions
   const adminTabButtons = document.querySelectorAll('#adminMgmtTabs button[data-bs-toggle="pill"]');
   if (adminTabButtons.length > 0 && window.bootstrap) {
     const hash = window.location.hash;
@@ -23,11 +112,30 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
     adminTabButtons.forEach((btn) => {
+      btn.addEventListener("show.bs.tab", (ev) => {
+        if (topProgress) {
+          topProgress.classList.remove("done");
+          topProgress.classList.add("active");
+        }
+        if (inlineSpinner) {
+          inlineSpinner.classList.remove("d-none");
+          inlineSpinner.classList.add("d-inline-flex");
+        }
+        const targetId = ev.target.getAttribute("data-bs-target");
+        const pane = targetId ? document.querySelector(targetId) : null;
+        if (pane) {
+          pane.classList.remove("cc-tab-transitioning");
+          void pane.offsetWidth;
+          pane.classList.add("cc-tab-transitioning");
+        }
+      });
       btn.addEventListener("shown.bs.tab", (ev) => {
         const target = ev.target.getAttribute("data-bs-target");
         if (target) {
           history.replaceState(null, "", target);
         }
+        clearTimeout(tabPulseTimer);
+        tabPulseTimer = setTimeout(hidePageLoader, 220);
       });
     });
   }

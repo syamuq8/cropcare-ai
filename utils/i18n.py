@@ -412,6 +412,12 @@ TRANSLATIONS = {
         "stippling_pct_lbl": "Stippling %",
         "img_pest_overlay_cap": "OpenCV Pest & Damage Localization",
         "secondary_pest_candidates": "Other Possible Crop Pests",
+        "loading_section": "Loading Section...",
+        "npk_suitability_title": "Suitability Guide: Urea, DAP & Potash",
+        "suitable_badge": "Suitable",
+        "highly_suitable_badge": "Highly Suitable",
+        "caution_withhold_badge": "Caution / Withhold",
+        "basal_only_badge": "Basal Only",
     },
     "te": {
         # Brand & Navigation
@@ -815,6 +821,12 @@ TRANSLATIONS = {
         "stippling_pct_lbl": "మచ్చల %",
         "img_pest_overlay_cap": "OpenCV పురుగు & నష్ట గుర్తింపు చిత్రం",
         "secondary_pest_candidates": "ఇతర సంబంధిత పంట పురుగులు",
+        "loading_section": "విభాగం లోడ్ అవుతోంది...",
+        "npk_suitability_title": "యూరియా, DAP & పొటాష్ అనుకూలత మార్గదర్శి",
+        "suitable_badge": "అనుకూలం",
+        "highly_suitable_badge": "అత్యంత అనుకూలం",
+        "caution_withhold_badge": "జాగ్రత్త / ఆపండి",
+        "basal_only_badge": "ప్రారంభ దశలో మాత్రమే",
     },
     "hi": {
         # Brand & Navigation
@@ -1218,6 +1230,12 @@ TRANSLATIONS = {
         "stippling_pct_lbl": "धब्बे %",
         "img_pest_overlay_cap": "OpenCV कीट एवं क्षति पहचान चित्र",
         "secondary_pest_candidates": "अन्य संभावित फसल कीट",
+        "loading_section": "अनुभाग लोड हो रहा है...",
+        "npk_suitability_title": "यूरिया, DAP एवं पोटाश उपयुक्तता मार्गदर्शिका",
+        "suitable_badge": "उपयुक्त",
+        "highly_suitable_badge": "अत्यधिक उपयुक्त",
+        "caution_withhold_badge": "सावधानी / रोकें",
+        "basal_only_badge": "केवल बुवाई आधार पर",
     },
 }
 

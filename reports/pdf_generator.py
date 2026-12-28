@@ -261,6 +261,18 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     elements.append(Paragraph(f"<b>Agronomic Rationale:</b> {nutrient_mgmt.get('rationale', '-')}", body_style))
     elements.append(Paragraph(f"<b>Application Guidance:</b> {nutrient_mgmt.get('application_guidance', '-')}", body_style))
     elements.append(Paragraph(f"<b>Dosage / Quantity Reference:</b> {nutrient_mgmt.get('recommended_quantity_note', '-')}", body_style))
+    core_npk_pdf = nutrient_mgmt.get("core_npk_suitability") or {}
+    if core_npk_pdf:
+        u_inf = core_npk_pdf.get("urea") or {}
+        d_inf = core_npk_pdf.get("dap") or {}
+        p_inf = core_npk_pdf.get("potash") or {}
+        elements.append(
+            Paragraph(
+                f"<b>Urea / DAP / Potash Suitability:</b> "
+                f"Urea: {u_inf.get('status', '-')}; DAP: {d_inf.get('status', '-')}; Potash: {p_inf.get('status', '-')}.",
+                body_style,
+            )
+        )
 
     products = nutrient_mgmt.get("recommended_products") or []
     if products:

@@ -699,7 +699,7 @@ def _seed_scraped_fertilizers(conn):
 
     for item in baseline:
         existing_sf = conn.execute(
-            "SELECT id, description FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
+            "SELECT id, description, product_title FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
             (item["fertilizer_key"], item["source_site"]),
         ).fetchone()
         if not existing_sf:
@@ -726,10 +726,27 @@ def _seed_scraped_fertilizers(conn):
                     item["scraped_at"],
                 ),
             )
-        elif not existing_sf["description"]:
+        elif not existing_sf["description"] or existing_sf["product_title"] != item["product_title"]:
             conn.execute(
-                "UPDATE scraped_fertilizers SET description = ?, crop_tags = ?, severity_tiers = ? WHERE id = ?",
-                (item["description"], item["crop_tags"], item["severity_tiers"], existing_sf["id"]),
+                """
+                UPDATE scraped_fertilizers
+                SET product_title = COALESCE(NULLIF(?, ''), product_title),
+                    npk_ratio = ?, price = ?, unit_label = ?, image_url = ?, product_url = ?,
+                    description = ?, crop_tags = ?, severity_tiers = ?
+                WHERE id = ? AND is_live = 0
+                """,
+                (
+                    item["product_title"],
+                    item["npk_ratio"],
+                    item["price"],
+                    item["unit_label"],
+                    item["image_url"],
+                    item["product_url"],
+                    item["description"],
+                    item["crop_tags"],
+                    item["severity_tiers"],
+                    existing_sf["id"],
+                ),
             )
 
     best_by_key = {}
