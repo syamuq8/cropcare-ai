@@ -790,6 +790,53 @@ def _seed_initial_data(conn):
                     1,
                 ),
             )
+            for p_fert in (
+                (
+                    "Neem Cake Organic Fertilizer",
+                    "Organic Amendment",
+                    "Organic+Azadirachtin",
+                    "Azadirachtin, Organic Nitrogen, Natural Pest Deterrent",
+                    "Powder",
+                    "kg",
+                    220.00,
+                    "Pure organic Neem Khali enriching soil fertility while deterring soil pupae, borers, whiteflies, and root pests.",
+                    "Incorporate around root zone at planting or side-dressing.",
+                    "Store in dry shaded bags.",
+                ),
+                (
+                    "Katyayani Activated Neem Oil 3000 PPM",
+                    "Organic Bio-Protectant",
+                    "Azadirachtin 3000 PPM",
+                    "Botanical Azadirachtin 3000 PPM Emulsion",
+                    "Liquid",
+                    "L",
+                    227.00,
+                    "Broad-spectrum botanical bio-insecticide controlling sucking and chewing crop pests cleanly.",
+                    "Dilute 2-3 ml/L water and spray evenly onto leaf undersides during cool morning or evening hours.",
+                    "Avoid spraying during midday heat or peak bee foraging hours.",
+                ),
+                (
+                    "Utkarsh Zymoz Liquid Seaweed Extract",
+                    "Organic Amendment",
+                    "Seaweed+Cytokinin+K",
+                    "Marine Ascophyllum Seaweed Bioactives & Chelated K",
+                    "Liquid",
+                    "L",
+                    190.00,
+                    "Stimulates vigorous canopy regeneration after pest sap-sucking or foliar lesion stress.",
+                    "Foliar spray 2-3 ml/L during vegetative or post-stress recovery.",
+                    "Store away from direct sunlight.",
+                ),
+            ):
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO fertilizers (
+                        name, category, npk_ratio, nutrients, formulation, unit, unit_price,
+                        description, application_notes, safety_precautions
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    p_fert,
+                )
             _sync_farmer_primary_crops(conn)
             _seed_scraped_fertilizers(conn)
             return
@@ -1197,6 +1244,42 @@ def _seed_initial_data(conn):
             "Improves soil microbial diversity, moisture retention, and long-term root resilience across all soil types.",
             "Incorporate into root zone during basal preparation or side-dressing.",
             "Use well-decomposed compost only to avoid introducing soil-borne pathogens.",
+        ),
+        (
+            "Neem Cake Organic Fertilizer",
+            "Organic Amendment",
+            "Organic+Azadirachtin",
+            "Azadirachtin, Organic Nitrogen, Natural Pest Deterrent",
+            "Powder",
+            "kg",
+            220.00,
+            "Pure organic Neem Khali enriching soil fertility while deterring soil pupae, borers, whiteflies, and root pests.",
+            "Incorporate around root zone at planting or side-dressing.",
+            "Store in dry shaded bags.",
+        ),
+        (
+            "Katyayani Activated Neem Oil 3000 PPM",
+            "Organic Bio-Protectant",
+            "Azadirachtin 3000 PPM",
+            "Botanical Azadirachtin 3000 PPM Emulsion",
+            "Liquid",
+            "L",
+            227.00,
+            "Broad-spectrum botanical bio-insecticide controlling sucking and chewing crop pests cleanly.",
+            "Dilute 2-3 ml/L water and spray evenly onto leaf undersides during cool morning or evening hours.",
+            "Avoid spraying during midday heat or peak bee foraging hours.",
+        ),
+        (
+            "Utkarsh Zymoz Liquid Seaweed Extract",
+            "Organic Amendment",
+            "Seaweed+Cytokinin+K",
+            "Marine Ascophyllum Seaweed Bioactives & Chelated K",
+            "Liquid",
+            "L",
+            190.00,
+            "Stimulates vigorous canopy regeneration after pest sap-sucking or foliar lesion stress.",
+            "Foliar spray 2-3 ml/L during vegetative or post-stress recovery.",
+            "Store away from direct sunlight.",
         ),
     ]
 

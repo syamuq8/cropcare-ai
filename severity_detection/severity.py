@@ -69,4 +69,7 @@ def analyze_disease_severity(bgr_img, output_dir=None, base_name="leaf"):
         "symptom_profile": symptom_profile,
         "segmented_leaf_path": viz["segmented_leaf_path"],
         "highlighted_disease_path": viz["highlighted_disease_path"],
+        "_leaf_mask": leaf_mask,
+        "_lesion_mask": lesion_mask,
+        "_lesion_contours": lesion_contours,
     }

@@ -80,6 +80,7 @@ from fertilizer_recommendation.recommendation import generate_recommendation
 from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
 from reports.pdf_generator import generate_analysis_pdf
 from severity_detection.severity import analyze_disease_severity
+from pest_detection import detect_pests_in_image, get_pest_catalog_list
 from utils.i18n import (
     SUPPORTED_LANGUAGES,
     VALID_LANG_CODES,
@@ -774,11 +775,13 @@ def create_app(test_config=None):
             farmers = list_farmers(db_path=db_path)
         crops = list_crops(db_path=db_path)
         diseases = list_diseases(db_path=db_path)
+        pests = get_pest_catalog_list()
         return render_template(
             "upload.html",
             farmers=farmers,
             crops=crops,
             diseases=diseases,
+            pests=pests,
             selected_farmer_id=selected_farmer_id,
             selected_crop=selected_crop,
             dataset_info=inspect_dataset_directories(),
@@ -792,8 +795,13 @@ def create_app(test_config=None):
         selected_crop = request.form.get("crop", "").strip()
         custom_crop = request.form.get("custom_crop", "").strip()
         notes = request.form.get("notes", "").strip()
+        scan_mode = (request.form.get("scan_mode", "combined") or "combined").strip().lower()
+        if scan_mode not in ("combined", "disease", "pest"):
+            scan_mode = "combined"
         manual_observation = request.form.get("manual_disease_observation", "").strip()
         custom_disease = request.form.get("custom_disease_observation", "").strip()
+        manual_pest = request.form.get("manual_pest_observation", "").strip()
+        custom_pest = request.form.get("custom_pest_observation", "").strip()
 
         if session.get("role") == "farmer":
             own_farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
@@ -851,6 +859,27 @@ def create_app(test_config=None):
                 base_name=base_name,
             )
 
+            # Module 7B: AI & OpenCV Agricultural Pest Detection + Damage/IPM Assessment
+            observed_disease = custom_disease or manual_observation
+            observed_pest = custom_pest or manual_pest
+            pest_res = detect_pests_in_image(
+                bgr_img=prep_res["bgr_enhanced"],
+                leaf_mask=sev_res["_leaf_mask"],
+                lesion_mask=sev_res["_lesion_mask"],
+                lesion_contours=sev_res["_lesion_contours"],
+                symptom_profile=sev_res.get("symptom_profile"),
+                selected_crop=selected_crop or pred_res["predicted_crop"],
+                predicted_disease=observed_disease or pred_res["predicted_disease"],
+                manual_pest_observation=manual_pest,
+                custom_pest_observation=custom_pest,
+                scan_mode=scan_mode,
+                output_dir=app.config["SEGMENTATION_FOLDER"],
+                base_name=base_name,
+            )
+            if observed_pest:
+                ptag = f"Field/custom pest input: {observed_pest}"
+                notes = f"{notes} | {ptag}" if notes else ptag
+
             # Ensure live multi-site scraped fertilizer catalog is populated when online
             if not app.config.get("TESTING"):
                 try:
@@ -860,8 +889,7 @@ def create_app(test_config=None):
                 except Exception:
                     pass
 
-            # Module 8: Universal Agronomic Fertilizer & Disease Management Recommendation
-            observed_disease = custom_disease or manual_observation
+            # Module 8: Universal Agronomic Fertilizer, Pest IPM & Disease Management Recommendation
             advisory_disease = observed_disease or pred_res["predicted_disease"]
             if observed_disease:
                 tag = f"Field/custom disease input used for advisory: {observed_disease}"
@@ -884,6 +912,7 @@ def create_app(test_config=None):
                 shop_owner_id=_active_shop_owner_id(),
                 db_path=db_path,
                 symptom_profile=sev_res.get("symptom_profile"),
+                pest_result=pest_res,
             )
 
             # Upload images in parallel to permanent Vercel Blob storage when configured
@@ -895,12 +924,24 @@ def create_app(test_config=None):
                 (sev_res["highlighted_disease_path"], f"analyses/{analysis_code}/{os.path.basename(sev_res['highlighted_disease_path'])}"),
             ]
             if is_blob_configured():
-                with ThreadPoolExecutor(max_workers=5) as pool:
+                with ThreadPoolExecutor(max_workers=6) as pool:
                     stored_urls = list(pool.map(lambda job: upload_file_to_blob(job[0], job[1]), upload_jobs))
             else:
                 stored_urls = [job[0] for job in upload_jobs]
 
             stored_original, stored_preprocessed, stored_grayscale, stored_segmented, stored_highlighted = stored_urls
+
+            pest_overlay_local = pest_res.get("pest_overlay_path")
+            if pest_overlay_local and os.path.isfile(pest_overlay_local):
+                stored_pest_overlay = (
+                    upload_file_to_blob(
+                        pest_overlay_local,
+                        f"analyses/{analysis_code}/{os.path.basename(pest_overlay_local)}",
+                    )
+                    if is_blob_configured()
+                    else pest_overlay_local
+                )
+                recommendation.setdefault("pest_analysis", {})["pest_overlay_path"] = stored_pest_overlay
 
             cnn_gradcam_stored = None
             cnn_input_stored = None
@@ -982,14 +1023,18 @@ def create_app(test_config=None):
             saved_full_local["preprocessed_image_path"] = prep_res["preprocessed_image_path"]
             saved_full_local["segmented_leaf_path"] = sev_res["segmented_leaf_path"]
             saved_full_local["highlighted_disease_path"] = sev_res["highlighted_disease_path"]
+            if pest_overlay_local and os.path.isfile(pest_overlay_local):
+                saved_full_local["recommendation"] = dict(saved_full_local.get("recommendation") or {})
+                saved_full_local["recommendation"]["pest_analysis"] = dict(saved_full_local["recommendation"].get("pest_analysis") or {})
+                saved_full_local["recommendation"]["pest_analysis"]["pest_overlay_path"] = pest_overlay_local
             pdf_local_path = generate_analysis_pdf(saved_full_local, output_dir=app.config["REPORT_FOLDER"])
             stored_pdf_path = upload_file_to_blob(pdf_local_path, f"reports/{os.path.basename(pdf_local_path)}", content_type="application/pdf")
             update_analysis_pdf_path(analysis_id, stored_pdf_path, db_path=db_path)
 
-            flash(
-                f"Analysis {analysis_code} completed: {sev_res['severity_category']} ({sev_res['severity_percentage']}% infected area).",
-                "success",
-            )
+            flash_msg = f"Analysis {analysis_code} completed: {sev_res['severity_category']} ({sev_res['severity_percentage']}% infected area)."
+            if pest_res.get("pest_detected") and pest_res.get("primary_pest"):
+                flash_msg += f" Pest identified: {pest_res['primary_pest']['name']} ({pest_res['risk_level']})."
+            flash(flash_msg, "success")
             return redirect(url_for("analysis_results", analysis_id=analysis_id))
 
         except ValueError as exc:

@@ -76,7 +76,7 @@
         </div>
 
         <div class="p-3 bg-light border rounded-3 small mb-3">
-          <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <span class="fw-bold text-success-emphasis"><i class="bi bi-flower1 me-1"></i>{{ t('any_crop_mode') }}</span>
             {% if not model_status.is_trained %}
             <span class="badge bg-warning text-dark">{{ t('status_untrained') }} &bull; OpenCV</span>
@@ -85,7 +85,23 @@
             {% endif %}
           </div>
           <p class="text-muted mb-2">{{ t('any_crop_mode_desc') }}</p>
-          <div class="row g-2">
+
+          <!-- Scan Mode Toggle: Combined Disease+Pest, Disease Only, Pest Only -->
+          <div class="mb-3">
+            <label class="form-label small fw-semibold mb-1 d-block">{{ t('scan_mode_label') }}</label>
+            <div class="btn-group btn-group-sm w-100" role="group" aria-label="{{ t('scan_mode_label') }}">
+              <input type="radio" class="btn-check" name="scan_mode" id="modeCombined" value="combined" checked>
+              <label class="btn btn-outline-success" for="modeCombined"><i class="bi bi-stars me-1"></i>{{ t('scan_mode_combined') }}</label>
+
+              <input type="radio" class="btn-check" name="scan_mode" id="modeDisease" value="disease">
+              <label class="btn btn-outline-success" for="modeDisease"><i class="bi bi-virus me-1"></i>{{ t('scan_mode_disease') }}</label>
+
+              <input type="radio" class="btn-check" name="scan_mode" id="modePest" value="pest">
+              <label class="btn btn-outline-success" for="modePest"><i class="bi bi-bug me-1"></i>{{ t('scan_mode_pest') }}</label>
+            </div>
+          </div>
+
+          <div class="row g-2 mb-2">
             <div class="col-md-6">
               <select name="manual_disease_observation" class="form-select form-select-sm">
                 <option value="">{{ t('auto_analyze_opt') }}</option>
@@ -96,6 +112,20 @@
             </div>
             <div class="col-md-6">
               <input type="text" name="custom_disease_observation" class="form-control form-control-sm" placeholder="{{ t('custom_disease_placeholder') }}">
+            </div>
+          </div>
+
+          <div class="row g-2">
+            <div class="col-md-6">
+              <select name="manual_pest_observation" class="form-select form-select-sm">
+                <option value="">{{ t('pest_auto_opt') }}</option>
+                {% for p in pests %}
+                <option value="{{ p.name }}">{{ tr_term(p.name) }} — {{ p.scientific_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <input type="text" name="custom_pest_observation" class="form-control form-control-sm" placeholder="{{ t('custom_pest_placeholder') }}">
             </div>
           </div>
         </div>

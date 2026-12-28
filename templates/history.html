@@ -69,6 +69,11 @@
             {% else %}
             <span class="badge bg-warning-subtle text-warning-emphasis">{{ t('model_untrained_badge') }}</span>
             {% endif %}
+            {% if r.recommendation and r.recommendation.get('pest_analysis', {}).get('pest_detected') and r.recommendation.get('pest_analysis', {}).get('primary_pest') %}
+            <div class="mt-1">
+              <span class="badge bg-danger-subtle text-danger-emphasis"><i class="bi bi-bug me-1"></i>{{ tr_term(r.recommendation.pest_analysis.primary_pest.name) }}</span>
+            </div>
+            {% endif %}
           </td>
           <td>
             <span class="badge-severity badge-{{ r.severity_category|lower }}">

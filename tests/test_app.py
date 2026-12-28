@@ -1019,6 +1019,149 @@ def test_complete_multilanguage_switch_en_te_hi(test_env):
     assert "అడ్మిన్" not in r_en_login.data.decode("utf-8")
 
 
+def _create_pest_symptom_leaf_image(path, pattern="chewed_holes"):
+    """Create synthetic leaf images exhibiting distinct OpenCV entomological pest patterns."""
+    img = np.full((360, 360, 3), 245, dtype=np.uint8)
+    cv2.ellipse(img, (180, 180), (110, 140), 15, 0, 360, (42, 145, 52), -1)
+
+    if pattern == "chewed_holes":
+        # Punch clean circular/irregular chewed holes inside green leaf lamina exposing background
+        for cx, cy, rx, ry in [(155, 145, 14, 12), (205, 195, 16, 13), (170, 230, 12, 10)]:
+            cv2.ellipse(img, (cx, cy), (rx, ry), 20, 0, 360, (245, 245, 245), -1)
+    elif pattern == "mining_tunnels":
+        # Draw pale serpentine feeding trails winding across upper green lamina
+        pts = np.array([[135, 130], [165, 145], [150, 175], [190, 190], [175, 225], [215, 240]], np.int32)
+        cv2.polylines(img, [pts], isClosed=False, color=(215, 222, 200), thickness=6)
+    elif pattern == "dark_colonies":
+        # Draw cluster of tiny dark aphid / brown planthopper colonies (area ~30 px^2 each)
+        for idx in range(10):
+            cx = 135 + (idx % 5) * 22
+            cy = 150 + (idx // 5) * 30
+            cv2.circle(img, (cx, cy), 3, (26, 28, 28), -1)
+
+    cv2.imwrite(path, img)
+    return path
+
+
+def test_ai_pest_detection_damage_management_and_fertilizers(test_env):
+    """Verify OpenCV pest identification, damage explanation, IPM guidance, and crop-matched fertilizers."""
+    from pest_detection import detect_pests_in_image
+    from severity_detection.segmentation import detect_diseased_regions, profile_lesion_symptoms, segment_leaf_region
+
+    app, db_path, tmpdir = test_env
+
+    # 1. Deterministic OpenCV detection on Chewed Shot-Holes -> Fall Armyworm on Maize
+    hole_path = _create_pest_symptom_leaf_image(os.path.join(tmpdir, "maize_holes.jpg"), pattern="chewed_holes")
+    bgr_hole = cv2.imread(hole_path)
+    lmask = segment_leaf_region(bgr_hole)
+    lesion_m, lcnts = detect_diseased_regions(bgr_hole, lmask)
+    sprof = profile_lesion_symptoms(bgr_hole, lmask, lesion_m, lcnts)
+    pest_hole_res = detect_pests_in_image(
+        bgr_img=bgr_hole,
+        leaf_mask=lmask,
+        lesion_mask=lesion_m,
+        lesion_contours=lcnts,
+        symptom_profile=sprof,
+        selected_crop="Maize",
+        output_dir=tmpdir,
+        base_name="maize_holes",
+    )
+    assert pest_hole_res["pest_detected"] is True
+    assert pest_hole_res["visual_metrics"]["shot_hole_count"] >= 2
+    assert pest_hole_res["primary_pest"]["pest_id"] == "fall_armyworm"
+    assert "windowpanes" in pest_hole_res["damage_explanation"] or "shot-holes" in pest_hole_res["damage_explanation"]
+    assert len(pest_hole_res["management_guidance"]) >= 3
+    assert os.path.isfile(pest_hole_res["pest_overlay_path"])
+
+    # 2. Serpentine Leaf Miner on Tomato
+    miner_path = _create_pest_symptom_leaf_image(os.path.join(tmpdir, "tomato_miner.jpg"), pattern="mining_tunnels")
+    bgr_miner = cv2.imread(miner_path)
+    lmask_m = segment_leaf_region(bgr_miner)
+    lesion_mm, lcnts_m = detect_diseased_regions(bgr_miner, lmask_m)
+    pest_miner_res = detect_pests_in_image(
+        bgr_img=bgr_miner,
+        leaf_mask=lmask_m,
+        lesion_mask=lesion_mm,
+        lesion_contours=lcnts_m,
+        symptom_profile=profile_lesion_symptoms(bgr_miner, lmask_m, lesion_mm, lcnts_m),
+        selected_crop="Tomato",
+        output_dir=tmpdir,
+        base_name="tomato_miner",
+    )
+    assert pest_miner_res["pest_detected"] is True
+    assert pest_miner_res["visual_metrics"]["mining_trail_count"] >= 1
+    assert pest_miner_res["primary_pest"]["pest_id"] == "leaf_miner"
+    assert "galleries" in pest_miner_res["damage_explanation"] or "tunnel" in pest_miner_res["damage_explanation"]
+
+    # 3. Dark Sucking Insect Colonies on Paddy/Rice -> Brown Planthopper + crop-isolated Paddy fertilizers
+    bph_path = _create_pest_symptom_leaf_image(os.path.join(tmpdir, "paddy_bph.jpg"), pattern="dark_colonies")
+    bgr_bph = cv2.imread(bph_path)
+    lmask_b = segment_leaf_region(bgr_bph)
+    lesion_bb, lcnts_b = detect_diseased_regions(bgr_bph, lmask_b)
+    pest_bph_res = detect_pests_in_image(
+        bgr_img=bgr_bph,
+        leaf_mask=lmask_b,
+        lesion_mask=lesion_bb,
+        lesion_contours=lcnts_b,
+        symptom_profile=profile_lesion_symptoms(bgr_bph, lmask_b, lesion_bb, lcnts_b),
+        selected_crop="Paddy/Rice",
+        output_dir=tmpdir,
+        base_name="paddy_bph",
+    )
+    assert pest_bph_res["pest_detected"] is True
+    assert pest_bph_res["visual_metrics"]["micro_colony_count"] >= 6
+    assert pest_bph_res["primary_pest"]["pest_id"] == "brown_planthopper"
+    assert any("Silfert" in f or "MOP" in f or "OSA-2" in f for f in pest_bph_res["recommended_fertilizers"])
+    assert all("Cotton" not in f for f in pest_bph_res["recommended_fertilizers"])
+
+    # 4. End-to-end Web Upload in Pest Focus mode on Cotton -> Whitefly + Damage + IPM + Fertilizers + PDF + Telugu
+    client = app.test_client()
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+
+    upload_html = client.get("/upload").data.decode("utf-8")
+    assert "scan_mode" in upload_html
+    assert "Whitefly" in upload_html
+
+    cotton_pest_img = _create_pest_symptom_leaf_image(os.path.join(tmpdir, "cotton_whitefly.jpg"), pattern="chewed_holes")
+    with open(cotton_pest_img, "rb") as fh:
+        resp = client.post(
+            "/analyze",
+            data={
+                "farmer_id": "1",
+                "crop": "Cotton",
+                "scan_mode": "pest",
+                "manual_pest_observation": "Whitefly",
+                "leaf_image": (fh, "cotton_whitefly.jpg"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert resp.status_code == 200
+    res_html = resp.data.decode("utf-8")
+    assert "AI-Based Agricultural Pest Detection" in res_html
+    assert "Whitefly" in res_html
+    assert "Bemisia tabaci" in res_html
+    assert "Crop &amp; Leaf Damage Explanation" in res_html
+    assert "Pest Management (IPM) Guidance" in res_html
+    assert "Multiplex BT Cotton Micronutrient" in res_html or "Neem" in res_html
+
+    # History shows pest badge & filters cleanly by pest name
+    hist_html = client.get("/history?disease=Whitefly").data.decode("utf-8")
+    assert "Whitefly" in hist_html
+
+    # PDF downloads cleanly with Pest section included
+    pdf_resp = client.get("/reports/1/download")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.data[:4] == b"%PDF"
+
+    # Telugu mode translates the pest results card seamlessly
+    r_te_res = client.get("/set-language/te?next=/results/1", follow_redirects=True)
+    te_html = r_te_res.data.decode("utf-8")
+    assert "AI వ్యవసాయ పురుగుల గుర్తింపు" in te_html
+    assert "తెల్లదోమ" in te_html
+
+
+
 
 
 

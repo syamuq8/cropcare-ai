@@ -205,6 +205,90 @@
   {% endif %}
 </div>
 
+<!-- Module 7B: AI-Based Agricultural Pest Detection, Damage & IPM Management -->
+{% set pest_info = rec.get('pest_analysis', {}) %}
+{% if pest_info %}
+{% set p_primary = pest_info.get('primary_pest') %}
+{% set vm = pest_info.get('visual_metrics', {}) %}
+<div class="agri-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-bug-fill me-2"></i>{{ t('pest_section_title') }}</h6>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      {% if pest_info.get('pest_detected') and p_primary %}
+      <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>{{ t('pest_detected_badge') }}</span>
+      <span class="badge bg-warning text-dark">{{ tr_term(pest_info.get('risk_level', '')) }}</span>
+      {% else %}
+      <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-shield-check me-1"></i>{{ t('no_active_pest_badge') }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row g-4 align-items-start">
+    <div class="col-lg-8">
+      {% if pest_info.get('pest_detected') and p_primary %}
+      <div class="row g-2 mb-3">
+        <div class="col-sm-6 p-3 bg-light rounded-3 border">
+          <div class="small text-muted">{{ t('pest_name_lbl') }}</div>
+          <div class="fw-bold fs-5 text-danger">{{ tr_term(p_primary.name) }}</div>
+          <div class="small fst-italic text-muted">{{ t('scientific_name_lbl_short') }}: {{ p_primary.scientific_name }}</div>
+        </div>
+        <div class="col-sm-6 p-3 bg-light rounded-3 border">
+          <div class="small text-muted">{{ t('pest_category_lbl') }}</div>
+          <div class="fw-bold text-success-emphasis">{{ tr_term(p_primary.category) }}</div>
+          <div class="small text-muted mt-1">{{ t('pest_confidence_lbl') }}: <strong class="text-dark">{{ p_primary.confidence }}%</strong></div>
+        </div>
+      </div>
+      {% else %}
+      <div class="alert alert-success border-0 small mb-3">
+        <strong>{{ tr_term(pest_info.get('primary_pest_name', 'No Active Pest Infestation Detected')) }}</strong>
+      </div>
+      {% endif %}
+
+      <!-- OpenCV Entomological Telemetry -->
+      <div class="p-3 bg-light rounded-3 border small mb-3">
+        <div class="fw-bold text-success-emphasis mb-2"><i class="bi bi-bounding-box me-1"></i>{{ t('pest_cv_telemetry_lbl') }}</div>
+        <div class="row g-2 text-center">
+          <div class="col-3"><div class="p-2 bg-white rounded border"><div class="text-muted" style="font-size:0.72rem;">{{ t('chewed_holes_lbl') }}</div><strong>{{ vm.get('shot_hole_count', 0) }}</strong></div></div>
+          <div class="col-3"><div class="p-2 bg-white rounded border"><div class="text-muted" style="font-size:0.72rem;">{{ t('micro_colonies_lbl') }}</div><strong>{{ vm.get('micro_colony_count', 0) }}</strong></div></div>
+          <div class="col-3"><div class="p-2 bg-white rounded border"><div class="text-muted" style="font-size:0.72rem;">{{ t('mining_tunnels_lbl') }}</div><strong>{{ vm.get('mining_trail_count', 0) }}</strong></div></div>
+          <div class="col-3"><div class="p-2 bg-white rounded border"><div class="text-muted" style="font-size:0.72rem;">{{ t('stippling_pct_lbl') }}</div><strong>{{ vm.get('stippling_pct', 0) }}%</strong></div></div>
+        </div>
+      </div>
+
+      <p class="small mb-2"><strong>{{ t('damage_explanation_lbl') }}:</strong> {{ pest_info.get('damage_explanation', '-') }}</p>
+      <p class="small mb-2"><strong>{{ t('pest_fert_rationale_lbl') }}:</strong> {{ pest_info.get('fertilizer_rationale', '-') }}</p>
+
+      {% if pest_info.get('management_guidance') %}
+      <div class="fw-semibold small text-success-emphasis mb-1">{{ t('pest_mgmt_guidance_lbl') }}:</div>
+      <ul class="small ps-3 mb-2">
+        {% for pstep in pest_info.get('management_guidance', []) %}
+        <li class="mb-1">{{ pstep }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if pest_info.get('identified_pests') and pest_info.get('identified_pests')|length > 1 %}
+      <div class="small text-muted mt-2">
+        <strong>{{ t('secondary_pest_candidates') }}:</strong>
+        {% for alt in pest_info.get('identified_pests')[1:] %}
+        <span class="badge bg-light text-dark border ms-1">{{ tr_term(alt.name) }} ({{ alt.confidence }}%)</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    {% if pest_info.get('pest_overlay_path') %}
+    <div class="col-lg-4">
+      <div class="vision-panel">
+        <img src="{{ to_media_url(pest_info.get('pest_overlay_path')) }}" alt="OpenCV Pest Inspection">
+        <div class="vision-caption">{{ t('img_pest_overlay_cap') }}</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <!-- Module 8: Separated Disease Treatment & Crop-Specific Fertilizer Recommendations -->
 <div class="alert {% if analysis.severity_category == 'R4' %}alert-danger{% elif analysis.severity_category in ('R2','R3') %}alert-warning{% else %}alert-success{% endif %} border-0 shadow-sm rounded-4 p-3 mb-4">
   <div class="d-flex gap-3 align-items-start">

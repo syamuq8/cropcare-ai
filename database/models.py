@@ -1573,15 +1573,15 @@ def list_analysis_history(
             sql += " AND da.selected_crop = ?"
             params.append(crop_filter.strip())
         if disease_filter and disease_filter.strip():
-            sql += " AND da.predicted_disease LIKE ?"
-            params.append(f"%{disease_filter.strip()}%")
+            sql += " AND (da.predicted_disease LIKE ? OR COALESCE(da.recommendation_json, '') LIKE ?)"
+            params.extend([f"%{disease_filter.strip()}%", f"%{disease_filter.strip()}%"])
         if severity_filter and severity_filter.strip():
             sql += " AND da.severity_category = ?"
             params.append(severity_filter.strip())
         if search_query and search_query.strip():
             q = f"%{search_query.strip()}%"
-            sql += " AND (da.analysis_code LIKE ? OR f.farmer_name LIKE ? OR f.village LIKE ? OR da.selected_crop LIKE ? OR COALESCE(da.predicted_disease, '') LIKE ?)"
-            params.extend([q, q, q, q, q])
+            sql += " AND (da.analysis_code LIKE ? OR f.farmer_name LIKE ? OR f.village LIKE ? OR da.selected_crop LIKE ? OR COALESCE(da.predicted_disease, '') LIKE ? OR COALESCE(da.recommendation_json, '') LIKE ?)"
+            params.extend([q, q, q, q, q, q])
         sql += " ORDER BY da.created_at DESC, da.id DESC LIMIT ?"
         params.append(limit)
         rows = conn.execute(sql, params).fetchall()

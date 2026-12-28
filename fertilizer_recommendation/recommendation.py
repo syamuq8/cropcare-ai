@@ -187,8 +187,8 @@ def _is_offer_valid_for_crop(offer, crop):
     return True
 
 
-def _score_offer_against_disease(offer, crop, disease_text, severity_category, symptom_profile=None):
-    """Score scraped product by crop isolation, severity percentage tier, and website description keywords."""
+def _score_offer_against_disease(offer, crop, disease_text, severity_category, symptom_profile=None, pest_result=None):
+    """Score scraped product by crop isolation, severity percentage tier, pest match, and website description keywords."""
     if not _is_offer_valid_for_crop(offer, crop):
         return -999, ""
 
@@ -209,16 +209,22 @@ def _score_offer_against_disease(offer, crop, disease_text, severity_category, s
         score += 35
 
     matched_terms = []
+    pest_tokens = set()
+    if pest_result and pest_result.get("pest_detected"):
+        p_obj = pest_result.get("primary_pest") or {}
+        pest_tokens.update(tok.lower() for tok in p_obj.get("target_fertilizer_keywords", []))
+        pest_tokens.update(re.findall(r"[a-z]{4,}", (p_obj.get("name") or "").lower()))
+
     disease_tokens = {
         tok
         for tok in re.findall(r"[a-z]{4,}", f"{disease_text or ''} {(symptom_profile or {}).get('inferred_disease_family', '')}".lower())
         if tok not in ("leaf", "plant", "disease", "crop", "severe", "mild", "with", "from")
-    }
-    # Related agronomic stress keywords connected to plant pathology
+    } | pest_tokens
+    # Related agronomic stress keywords connected to plant pathology & pest recovery
     if any(k in (disease_text or "").lower() for k in ("blast", "blight", "spot", "rust", "mildew", "sigatoka")):
         disease_tokens.update({"silicon", "silica", "potash", "potassium", "cell", "fungal", "blight", "blast", "spot", "resistance"})
     if any(k in (disease_text or "").lower() for k in ("curl", "virus", "mosaic", "tungro")):
-        disease_tokens.update({"virus", "immunity", "micronutrient", "vector", "organic"})
+        disease_tokens.update({"virus", "immunity", "micronutrient", "vector", "organic", "neem"})
     if any(k in (disease_text or "").lower() for k in ("wilt", "rot", "redden", "deficien", "chlorosis")):
         disease_tokens.update({"root", "humic", "mycorrhiza", "zinc", "boron", "micronutrient", "reddening", "wilt"})
 
@@ -540,6 +546,7 @@ def generate_recommendation(
     shop_owner_id=None,
     db_path=None,
     symptom_profile=None,
+    pest_result=None,
 ):
     """
     Generate separated Disease Treatment and Nutrient/Fertilizer Guidance
@@ -586,6 +593,7 @@ def generate_recommendation(
             disease_text=effective_disease,
             severity_category=severity_category,
             symptom_profile=symptom_profile,
+            pest_result=pest_result,
         )
         if sc > 0:
             enriched_offer = dict(srow)
@@ -595,18 +603,26 @@ def generate_recommendation(
 
     scored_scraped.sort(key=lambda r: (-r["match_score"], float(r.get("price") or 0)))
 
-    # Assemble crop-isolated target names combining severity matrix + top description-matched scraped keys
+    # Assemble crop-isolated target names combining severity matrix + pest-matched fertilizers + scraped matches
     matrix_key = _resolve_crop_matrix_key(crop)
     crop_matrix_picks = list(CROP_SEVERITY_FERTILIZERS.get(matrix_key, CROP_SEVERITY_FERTILIZERS["_default"]).get(severity_category, []))
 
     target_names = []
+    # When a crop pest is detected or explicitly scanned, prioritize its crop-isolated pest-recovery & neem inputs
+    if pest_result and pest_result.get("pest_detected"):
+        for pfert in pest_result.get("recommended_fertilizers", []):
+            if pfert not in target_names and not ("Urea" in pfert and severity_category in ("R2", "R3", "R4")):
+                target_names.append(pfert)
+            if len(target_names) >= 2:
+                break
+
     # Top description-scored crop-valid scraped keys first when explicit disease matched or crop is exclusive
     for srow in scored_scraped:
         fkey = srow["fertilizer_key"]
         if severity_category in {t.strip() for t in (srow.get("severity_tiers") or "").upper().split(",") if t.strip()}:
             if fkey not in target_names and not (not is_healthy and "Urea" in fkey and severity_category in ("R2", "R3", "R4")):
                 target_names.append(fkey)
-        if len(target_names) >= 2:
+        if len(target_names) >= 3:
             break
 
     # Ensure severity-tier crop defaults & any crop-valid DB recommendations are included cleanly
@@ -619,7 +635,7 @@ def generate_recommendation(
             if not is_healthy and "Urea" in fname and severity_category in ("R2", "R3", "R4"):
                 continue
             target_names.append(fname)
-    target_names = target_names[:3]
+    target_names = target_names[:4]
 
     scraped_by_key = {}
     for srow in scored_scraped:
@@ -741,9 +757,10 @@ def generate_recommendation(
         "severity_percentage": severity_percentage,
         "severity_category": severity_category,
         "symptom_profile": symptom_profile or {},
+        "pest_analysis": pest_result or {},
         "agronomic_notice": (
-            "Fertilizer supports plant nutrition and stress recovery matched to your crop and disease severity percentage; "
-            "always keep disease-control sprays separate from root/foliar nutrient applications."
+            "Fertilizer supports plant nutrition and stress recovery matched to your crop, disease severity, and pest impact; "
+            "always keep disease/pest control sprays separate from root/foliar nutrient applications."
         ),
         "severity_protocol": severity_proto,
         "nutrient_management": {

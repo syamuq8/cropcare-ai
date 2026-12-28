@@ -305,6 +305,47 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     for step in disease_mgmt.get("severity_steps", []):
         elements.append(Paragraph(f"• {step}", body_style))
     elements.append(Paragraph(f"<b>Safety Precautions:</b> {disease_mgmt.get('safety_precautions', '-')}", body_style))
+
+    # 6. AI Agricultural Pest Detection & IPM Protocol
+    pest_info = rec.get("pest_analysis") or {}
+    if pest_info:
+        elements.append(Spacer(1, 8))
+        elements.append(Paragraph("6. AI-Based Pest Detection, Damage & IPM Management", section_style))
+        p_primary = pest_info.get("primary_pest")
+        if pest_info.get("pest_detected") and p_primary:
+            pest_rows = [
+                ["Identified Pest:", f"{p_primary.get('name', '-')} ({p_primary.get('scientific_name', '-')})", "Category:", p_primary.get("category", "-")],
+                ["Infestation Risk:", pest_info.get("risk_level", "-"), "CV Evidence Score:", f"{p_primary.get('confidence', 0)}%"],
+                ["Chewed Holes / Colonies:", f"{pest_info.get('visual_metrics', {}).get('shot_hole_count', 0)} holes / {pest_info.get('visual_metrics', {}).get('micro_colony_count', 0)} colonies", "Leaf Tunnels / Stippling:", f"{pest_info.get('visual_metrics', {}).get('mining_trail_count', 0)} tunnels / {pest_info.get('visual_metrics', {}).get('stippling_pct', 0)}%"],
+            ]
+            pest_tbl = Table(pest_rows, colWidths=[1.5 * inch, 2.1 * inch, 1.45 * inch, 2.15 * inch])
+            pest_tbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (0, -1), LIGHT_GREEN),
+                        ("BACKGROUND", (2, 0), (2, -1), LIGHT_GREEN),
+                        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8.2),
+                        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
+                        ("PADDING", (0, 0), (-1, -1), 4),
+                    ]
+                )
+            )
+            elements.append(pest_tbl)
+            elements.append(Spacer(1, 4))
+            elements.append(Paragraph(f"<b>Damage Explanation:</b> {pest_info.get('damage_explanation', '-')}", body_style))
+            elements.append(Paragraph(f"<b>Fertilizer & Bio-Recovery Support:</b> {pest_info.get('fertilizer_rationale', '-')}", body_style))
+            for idx_p, pstep in enumerate(pest_info.get("management_guidance", []), start=1):
+                elements.append(Paragraph(f"• IPM Step {idx_p}: {pstep}", body_style))
+            overlay_p = pest_info.get("pest_overlay_path")
+            if overlay_p:
+                elements.append(Spacer(1, 4))
+                elements.append(_safe_image(overlay_p, width=2.8 * inch, height=1.65 * inch))
+        else:
+            elements.append(Paragraph(f"<b>Pest Inspection Status:</b> {pest_info.get('primary_pest_name', 'No Active Pest Detected')} ({pest_info.get('risk_level', 'Low Risk')})", body_style))
+            elements.append(Paragraph(f"<b>Preventive Scouting Note:</b> {pest_info.get('damage_explanation', '-')}", body_style))
+
     elements.append(Spacer(1, 6))
     elements.append(Paragraph(f"<b>Agronomic Reference Source:</b> {rec.get('source_reference', 'ICAR / State Agricultural University')}", small_style))
 
