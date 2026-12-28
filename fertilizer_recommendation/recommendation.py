@@ -1,5 +1,6 @@
 """Rule-based agronomic fertilizer and disease management recommendation engine."""
 
+import re
 from database.db import db_session
 from database.models import list_scraped_fertilizers, list_shop_inventory
 from fertilizer_recommendation.scraper import DEFAULT_FALLBACK_IMAGE, get_fertilizer_image_map
@@ -63,62 +64,175 @@ SEVERITY_PROTOCOLS = {
 
 # Accurate Crop x Severity Percentage Tier (0-25% R1, >25-50% R2, >50-75% R3, >75-100% R4) mappings
 # Ensuring every disease percentage always receives agronomically calibrated fertilizer recommendations.
+# Strict Crop x Severity Percentage Tier (R1 0-25%, R2 >25-50%, R3 >50-75%, R4 >75-100%)
+# Using crop-isolated, web-scraped fertilizers tailored to crop physiology & disease severity.
 CROP_SEVERITY_FERTILIZERS = {
     "Tomato": {
-        "R1": ["Sulphate of Potash (SOP)", "NPK 19-19-19 (Water Soluble)", "Calcium Nitrate"],
-        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
-        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Calcium Nitrate", "Sulphate of Potash (SOP)"],
+        "R1": ["Katyayani NPK 13-40-13 Vegetable", "Geolife No-Virus Tomato & Chilli", "Calcium Nitrate"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Geolife No-Virus Tomato & Chilli"],
+        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Utkarsh Huminoz-98 Humic Acid"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Katyayani Bhumiraja Mycorrhiza VAM", "Calcium Nitrate"],
     },
     "Paddy/Rice": {
-        "R1": ["Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)", "NPK 19-19-19 (Water Soluble)"],
-        "R2": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Single Super Phosphate (SSP)"],
-        "R3": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Zinc Sulphate Monohydrate (33% Zn)"],
+        "R1": ["Katyayani Paddy 1st Spray Combo", "Zinc Sulphate Monohydrate (33% Zn)", "Utkarsh Silfert Silicon+Potash"],
+        "R2": ["Katyayani Dhan Bali Vikas Combo", "Utkarsh Silfert Silicon+Potash", "Muriate of Potash (MOP)"],
+        "R3": ["Utkarsh OSA-2 Orthosilicic Acid", "Utkarsh Silfert Silicon+Potash", "Zinc Sulphate Monohydrate (33% Zn)"],
+        "R4": ["Katyayani Bhumiraja Mycorrhiza VAM", "Single Super Phosphate (SSP)", "Enriched Vermicompost / Organic Manure"],
+    },
+    "Cotton": {
+        "R1": ["Multiplex BT Cotton Micronutrient", "Tata Solubor Boron 20%", "Sulphate of Potash (SOP)"],
+        "R2": ["Multiplex BT Cotton Micronutrient", "Utkarsh Huminoz-98 Humic Acid", "Tata Solubor Boron 20%"],
+        "R3": ["Katyayani Bio NPK Consortia", "Utkarsh Huminoz-98 Humic Acid", "Sulphate of Potash (SOP)"],
+        "R4": ["Katyayani Bhumiraja Mycorrhiza VAM", "Utkarsh Huminoz-98 Humic Acid", "Enriched Vermicompost / Organic Manure"],
     },
     "Maize": {
-        "R1": ["NPK 19-19-19 (Water Soluble)", "Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)"],
-        "R2": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "NPK 13-0-45 (Potassium Nitrate)"],
-        "R3": ["Sulphate of Potash (SOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)"],
+        "R1": ["Katyayani Maize Basal Dose Combo", "Utkarsh ZinGap 12% EDTA Zinc", "NPK 19-19-19 (Water Soluble)"],
+        "R2": ["Katyayani Maize First Spray Combo", "Utkarsh ZinGap 12% EDTA Zinc", "Muriate of Potash (MOP)"],
+        "R3": ["Muriate of Potash (MOP)", "Utkarsh Silfert Silicon+Potash", "Utkarsh ZinGap 12% EDTA Zinc"],
         "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Muriate of Potash (MOP)"],
     },
     "Banana": {
-        "R1": ["Sulphate of Potash (SOP)", "NPK 13-0-45 (Potassium Nitrate)", "Enriched Vermicompost / Organic Manure"],
-        "R2": ["Sulphate of Potash (SOP)", "Muriate of Potash (MOP)", "Calcium Nitrate"],
-        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Sulphate of Potash (SOP)", "Single Super Phosphate (SSP)"],
+        "R1": ["Multiplex Sampurna Multi Micronutrient", "NPK 13-0-45 (Potassium Nitrate)", "Sulphate of Potash (SOP)"],
+        "R2": ["Utkarsh OSA-2 Orthosilicic Acid", "Sulphate of Potash (SOP)", "Calcium Nitrate"],
+        "R3": ["Sulphate of Potash (SOP)", "Utkarsh OSA-2 Orthosilicic Acid", "Multiplex Sampurna Multi Micronutrient"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Katyayani Bhumiraja Mycorrhiza VAM", "Sulphate of Potash (SOP)"],
+    },
+    "Chilli": {
+        "R1": ["Katyayani Chilli Complete Combo", "Geolife No-Virus Tomato & Chilli", "Calcium Nitrate"],
+        "R2": ["Katyayani Chilli Post-Picking Combo", "Sulphate of Potash (SOP)", "Tata Solubor Boron 20%"],
+        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Utkarsh Huminoz-98 Humic Acid"],
+        "R4": ["Katyayani Bhumiraja Mycorrhiza VAM", "Enriched Vermicompost / Organic Manure", "Sulphate of Potash (SOP)"],
     },
     "_fruits": {
-        "R1": ["Sulphate of Potash (SOP)", "NPK 13-0-45 (Potassium Nitrate)", "Calcium Nitrate"],
-        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
+        "R1": ["Multiplex Sampurna Multi Micronutrient", "NPK 13-0-45 (Potassium Nitrate)", "Calcium Nitrate"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Utkarsh OSA-2 Orthosilicic Acid"],
         "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Sulphate of Potash (SOP)", "Single Super Phosphate (SSP)"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Katyayani Bhumiraja Mycorrhiza VAM", "Sulphate of Potash (SOP)"],
     },
     "_vegetables": {
-        "R1": ["NPK 19-19-19 (Water Soluble)", "Sulphate of Potash (SOP)", "Calcium Nitrate"],
-        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Zinc Sulphate Monohydrate (33% Zn)"],
-        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Enriched Vermicompost / Organic Manure"],
+        "R1": ["Katyayani NPK 13-40-13 Vegetable", "NPK 19-19-19 (Water Soluble)", "Calcium Nitrate"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Tata Solubor Boron 20%"],
+        "R3": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Utkarsh Huminoz-98 Humic Acid"],
         "R4": ["Enriched Vermicompost / Organic Manure", "Calcium Nitrate", "Sulphate of Potash (SOP)"],
     },
     "_cereals": {
-        "R1": ["Zinc Sulphate Monohydrate (33% Zn)", "Muriate of Potash (MOP)", "NPK 19-19-19 (Water Soluble)"],
-        "R2": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Single Super Phosphate (SSP)"],
-        "R3": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Enriched Vermicompost / Organic Manure"],
+        "R1": ["Zinc Sulphate Monohydrate (33% Zn)", "Utkarsh Silfert Silicon+Potash", "NPK 19-19-19 (Water Soluble)"],
+        "R2": ["Muriate of Potash (MOP)", "Utkarsh Silfert Silicon+Potash", "Single Super Phosphate (SSP)"],
+        "R3": ["Muriate of Potash (MOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Utkarsh Huminoz-98 Humic Acid"],
         "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Zinc Sulphate Monohydrate (33% Zn)"],
     },
     "_oilseeds_fiber": {
-        "R1": ["NPK 19-19-19 (Water Soluble)", "Muriate of Potash (MOP)", "Single Super Phosphate (SSP)"],
-        "R2": ["Sulphate of Potash (SOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Single Super Phosphate (SSP)"],
-        "R3": ["Muriate of Potash (MOP)", "Sulphate of Potash (SOP)", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Muriate of Potash (MOP)"],
+        "R1": ["Tata Solubor Boron 20%", "NPK 19-19-19 (Water Soluble)", "Single Super Phosphate (SSP)"],
+        "R2": ["Sulphate of Potash (SOP)", "Utkarsh Huminoz-98 Humic Acid", "Single Super Phosphate (SSP)"],
+        "R3": ["Katyayani Bio NPK Consortia", "Sulphate of Potash (SOP)", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Katyayani Bhumiraja Mycorrhiza VAM", "Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)"],
     },
     "_default": {
         "R1": ["NPK 19-19-19 (Water Soluble)", "Sulphate of Potash (SOP)", "Enriched Vermicompost / Organic Manure"],
-        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Zinc Sulphate Monohydrate (33% Zn)"],
-        "R3": ["Sulphate of Potash (SOP)", "Zinc Sulphate Monohydrate (33% Zn)", "Enriched Vermicompost / Organic Manure"],
-        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Sulphate of Potash (SOP)"],
+        "R2": ["Sulphate of Potash (SOP)", "Calcium Nitrate", "Utkarsh Huminoz-98 Humic Acid"],
+        "R3": ["Sulphate of Potash (SOP)", "Utkarsh Huminoz-98 Humic Acid", "Enriched Vermicompost / Organic Manure"],
+        "R4": ["Enriched Vermicompost / Organic Manure", "Single Super Phosphate (SSP)", "Katyayani Bhumiraja Mycorrhiza VAM"],
     },
 }
+
+# Exclusive crop-only identifiers to guarantee e.g. Cotton never gets Paddy fertilizers & vice versa
+CROP_EXCLUSIVE_MARKERS = {
+    "Paddy/Rice": ("paddy", "dhan"),
+    "Cotton": ("bt cotton", "cotton", "boll shedding"),
+    "Maize": ("maize",),
+    "Banana": ("banana", "sigatoka"),
+    "Chilli": ("chilli",),
+    "Tomato": ("tomato",),
+}
+
+
+def _canonical_crop_aliases(crop):
+    low = (crop or "").lower().strip()
+    if any(k in low for k in ("paddy", "rice", "dhan")):
+        return {"paddy/rice", "paddy", "rice", "dhan"}
+    if "cotton" in low or "kapas" in low:
+        return {"cotton", "bt cotton", "kapas"}
+    if "maize" in low or "corn" in low:
+        return {"maize", "corn"}
+    if "chilli" in low or "mirch" in low:
+        return {"chilli", "mirch", "pepper"}
+    return {low}
+
+
+def _is_offer_valid_for_crop(offer, crop):
+    """Reject any product explicitly formulated exclusively for another crop."""
+    aliases = _canonical_crop_aliases(crop)
+    tags_low = (offer.get("crop_tags") or "").lower()
+    title_low = (offer.get("product_title") or "").lower()
+    key_low = (offer.get("fertilizer_key") or "").lower()
+    desc_low = (offer.get("description") or "").lower()
+
+    # Check if product title/key carries another crop's exclusive brand marker
+    for other_crop, markers in CROP_EXCLUSIVE_MARKERS.items():
+        if other_crop.lower() in aliases:
+            continue
+        if any(m in title_low or m in key_low for m in markers):
+            # Only keep if target crop is ALSO explicitly tagged
+            if not any(a in tags_low or a in desc_low for a in aliases):
+                return False
+
+    # Also enforce crop_tags isolation when crop_tags lists specific crops (not 'All Crops')
+    if tags_low and "all crops" not in tags_low and "healthy crops" not in tags_low:
+        tag_items = {t.strip().lower() for t in tags_low.split(",") if t.strip()}
+        if not (tag_items & aliases) and not any(a in desc_low or a in title_low for a in aliases):
+            # Allow family fallbacks for custom crops outside the 6 explicitly tagged crops
+            known_tagged = {"tomato", "paddy/rice", "cotton", "maize", "banana", "chilli"}
+            if aliases & known_tagged:
+                return False
+    return True
+
+
+def _score_offer_against_disease(offer, crop, disease_text, severity_category, symptom_profile=None):
+    """Score scraped product by crop isolation, severity percentage tier, and website description keywords."""
+    if not _is_offer_valid_for_crop(offer, crop):
+        return -999, ""
+
+    score = 10
+    aliases = _canonical_crop_aliases(crop)
+    tags_low = (offer.get("crop_tags") or "").lower()
+    title_low = (offer.get("product_title") or "").lower()
+    desc_low = (offer.get("description") or "").lower()
+    tiers_raw = (offer.get("severity_tiers") or "").upper()
+    tiers = {t.strip() for t in tiers_raw.split(",") if t.strip()}
+
+    if any(a in title_low for a in aliases) or any(a in tags_low for a in aliases):
+        score += 55
+    elif "all crops" in tags_low:
+        score += 20
+
+    if severity_category in tiers:
+        score += 35
+
+    matched_terms = []
+    disease_tokens = {
+        tok
+        for tok in re.findall(r"[a-z]{4,}", f"{disease_text or ''} {(symptom_profile or {}).get('inferred_disease_family', '')}".lower())
+        if tok not in ("leaf", "plant", "disease", "crop", "severe", "mild", "with", "from")
+    }
+    # Related agronomic stress keywords connected to plant pathology
+    if any(k in (disease_text or "").lower() for k in ("blast", "blight", "spot", "rust", "mildew", "sigatoka")):
+        disease_tokens.update({"silicon", "silica", "potash", "potassium", "cell", "fungal", "blight", "blast", "spot", "resistance"})
+    if any(k in (disease_text or "").lower() for k in ("curl", "virus", "mosaic", "tungro")):
+        disease_tokens.update({"virus", "immunity", "micronutrient", "vector", "organic"})
+    if any(k in (disease_text or "").lower() for k in ("wilt", "rot", "redden", "deficien", "chlorosis")):
+        disease_tokens.update({"root", "humic", "mycorrhiza", "zinc", "boron", "micronutrient", "reddening", "wilt"})
+
+    for tok in sorted(disease_tokens):
+        if tok in desc_low or tok in title_low:
+            score += 12
+            matched_terms.append(tok)
+
+    snippet = (offer.get("description") or offer.get("product_title") or "")[:150]
+    if matched_terms:
+        reason = f"Matches {', '.join(matched_terms[:4])} in product description: \"{snippet}\""
+    else:
+        reason = f"Calibrated for {crop} at {severity_category}: \"{snippet}\""
+    return score, reason
 
 
 def _resolve_crop_matrix_key(crop):
@@ -462,23 +576,53 @@ def generate_recommendation(
     inventory_items = list_shop_inventory(shop_owner_id=shop_owner_id, db_path=db_path)
     inv_by_name = {item["name"]: item for item in inventory_items}
 
-    target_names = _select_percentage_fertilizers(
-        crop=crop,
-        severity_category=severity_category,
-        rule_names=rule.get("recommended_names", []),
-        is_healthy=is_healthy,
-    )
+    # Rank & filter web-scraped fertilizers strictly by target crop + severity percentage + website product description
+    all_scraped = list_scraped_fertilizers(db_path=db_path)
+    scored_scraped = []
+    for srow in all_scraped:
+        sc, match_reason = _score_offer_against_disease(
+            srow,
+            crop=crop,
+            disease_text=effective_disease,
+            severity_category=severity_category,
+            symptom_profile=symptom_profile,
+        )
+        if sc > 0:
+            enriched_offer = dict(srow)
+            enriched_offer["match_score"] = sc
+            enriched_offer["description_match_reason"] = match_reason
+            scored_scraped.append(enriched_offer)
+
+    scored_scraped.sort(key=lambda r: (-r["match_score"], float(r.get("price") or 0)))
+
+    # Assemble crop-isolated target names combining severity matrix + top description-matched scraped keys
+    matrix_key = _resolve_crop_matrix_key(crop)
+    crop_matrix_picks = list(CROP_SEVERITY_FERTILIZERS.get(matrix_key, CROP_SEVERITY_FERTILIZERS["_default"]).get(severity_category, []))
+
+    target_names = []
+    # Top description-scored crop-valid scraped keys first when explicit disease matched or crop is exclusive
+    for srow in scored_scraped:
+        fkey = srow["fertilizer_key"]
+        if severity_category in {t.strip() for t in (srow.get("severity_tiers") or "").upper().split(",") if t.strip()}:
+            if fkey not in target_names and not (not is_healthy and "Urea" in fkey and severity_category in ("R2", "R3", "R4")):
+                target_names.append(fkey)
+        if len(target_names) >= 2:
+            break
+
+    # Ensure severity-tier crop defaults & any crop-valid DB recommendations are included cleanly
+    for fname in crop_matrix_picks:
+        if fname not in target_names:
+            target_names.append(fname)
     for rec in db_recs:
         fname = rec.get("fertilizer_name")
         if fname and fname not in target_names:
             if not is_healthy and "Urea" in fname and severity_category in ("R2", "R3", "R4"):
                 continue
             target_names.append(fname)
+    target_names = target_names[:3]
 
-    # Load web-scraped product listings (images, multi-site prices, URLs) for the matched fertilizers
-    scraped_rows = list_scraped_fertilizers(fertilizer_keys=target_names, db_path=db_path)
     scraped_by_key = {}
-    for srow in scraped_rows:
+    for srow in scored_scraped:
         scraped_by_key.setdefault(srow["fertilizer_key"], []).append(srow)
     image_fallbacks = get_fertilizer_image_map()
 
@@ -489,13 +633,14 @@ def generate_recommendation(
         web_offers = scraped_by_key.get(fname, [])
         primary_offer = web_offers[0] if web_offers else {}
         img_url = (
-            (prod or {}).get("image_url")
-            or primary_offer.get("image_url")
+            primary_offer.get("image_url")
+            or (prod or {}).get("image_url")
             or image_fallbacks.get(fname)
             or DEFAULT_FALLBACK_IMAGE
         )
-        if img_url == DEFAULT_FALLBACK_IMAGE and primary_offer.get("image_url"):
-            img_url = primary_offer["image_url"]
+        desc_reason = primary_offer.get("description_match_reason") or (
+            f"Calibrated for {crop} at {severity_percentage}% ({severity_category}) based on nutrient stress profile."
+        )
 
         if prod:
             price_val = float(prod.get("selling_price") or primary_offer.get("price") or 0)
@@ -516,6 +661,8 @@ def generate_recommendation(
                     "source_site": primary_offer.get("source_site") or prod.get("source_site") or "Shop Catalog",
                     "source_url": primary_offer.get("product_url") or prod.get("source_url") or "",
                     "web_price": primary_offer.get("price") or round(price_val, 2),
+                    "description": primary_offer.get("description") or prod.get("description") or "",
+                    "description_match_reason": desc_reason,
                     "matched_crop": crop,
                     "matched_severity": f"{severity_percentage}% ({severity_category})",
                     "web_offers": web_offers[:3],
@@ -525,11 +672,11 @@ def generate_recommendation(
             matched_products.append(
                 {
                     "fertilizer_id": None,
-                    "name": fname,
-                    "category": "Web-Scraped Match",
+                    "name": primary_offer.get("fertilizer_key") or fname,
+                    "category": f"{crop} Scraped Match",
                     "npk_ratio": primary_offer.get("npk_ratio", "-"),
                     "nutrients": primary_offer.get("product_title", fname),
-                    "formulation": "Standard",
+                    "formulation": "Web-Scraped Marketplace Grade",
                     "unit": primary_offer.get("unit_label", "1 kg"),
                     "selling_price": float(primary_offer.get("price", 0)),
                     "stock_quantity": 0,
@@ -539,13 +686,23 @@ def generate_recommendation(
                     "source_site": primary_offer.get("source_site", "Agri Marketplace"),
                     "source_url": primary_offer.get("product_url", ""),
                     "web_price": float(primary_offer.get("price", 0)),
+                    "description": primary_offer.get("description", ""),
+                    "description_match_reason": desc_reason,
                     "matched_crop": crop,
                     "matched_severity": f"{severity_percentage}% ({severity_category})",
                     "web_offers": web_offers[:3],
                 }
             )
         for offer in web_offers[:3]:
-            web_listings.append(offer)
+            if offer not in web_listings:
+                web_listings.append(offer)
+
+    # Supplement web_listings with top remaining crop-valid scraped items so multi-site comparisons stay rich
+    for srow in scored_scraped:
+        if len(web_listings) >= 6:
+            break
+        if all(w.get("product_url") != srow.get("product_url") for w in web_listings):
+            web_listings.append(srow)
 
     # Also expose general shop products for reference
     other_shop_products = [

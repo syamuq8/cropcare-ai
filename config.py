@@ -64,7 +64,7 @@ class Config:
     MODEL_INPUT_SIZE = (224, 224)
 
     # Supported crops
-    SUPPORTED_CROPS = ["Tomato", "Paddy/Rice", "Maize", "Banana"]
+    SUPPORTED_CROPS = ["Tomato", "Paddy/Rice", "Maize", "Banana", "Cotton"]
 
     @staticmethod
     def ensure_directories():

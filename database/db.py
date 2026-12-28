@@ -212,6 +212,7 @@ CREATE TABLE IF NOT EXISTS scraped_fertilizers (
     source_site TEXT NOT NULL,
     crop_tags TEXT,
     severity_tiers TEXT,
+    description TEXT,
     is_live INTEGER NOT NULL DEFAULT 1,
     scraped_at TEXT,
     UNIQUE (fertilizer_key, source_site)
@@ -449,6 +450,7 @@ CREATE TABLE IF NOT EXISTS scraped_fertilizers (
     source_site TEXT NOT NULL,
     crop_tags TEXT,
     severity_tiers TEXT,
+    description TEXT,
     is_live INTEGER NOT NULL DEFAULT 1,
     scraped_at TEXT,
     UNIQUE (fertilizer_key, source_site)
@@ -677,29 +679,36 @@ def _migrate_schema_columns(conn, is_pg=False):
     if is_pg:
         for col in ("image_url", "source_site", "source_url"):
             conn.execute(f"ALTER TABLE fertilizers ADD COLUMN IF NOT EXISTS {col} TEXT")
+        conn.execute("ALTER TABLE scraped_fertilizers ADD COLUMN IF NOT EXISTS description TEXT")
     else:
         existing = {row["name"] for row in conn.execute("PRAGMA table_info(fertilizers)").fetchall()}
         for col in ("image_url", "source_site", "source_url"):
             if col not in existing:
                 conn.execute(f"ALTER TABLE fertilizers ADD COLUMN {col} TEXT")
+        sf_existing = {row["name"] for row in conn.execute("PRAGMA table_info(scraped_fertilizers)").fetchall()}
+        if "description" not in sf_existing:
+            conn.execute("ALTER TABLE scraped_fertilizers ADD COLUMN description TEXT")
 
 
 def _seed_scraped_fertilizers(conn):
-    """Populate baseline web-scraped agricultural listings & backfill fertilizer images if empty."""
+    """Populate crop-specific web-scraped listings & backfill descriptions and images."""
     from fertilizer_recommendation.scraper import get_baseline_scraped_records, get_fertilizer_image_map
 
     img_map = get_fertilizer_image_map()
     baseline = get_baseline_scraped_records()
 
-    sf_count = conn.execute("SELECT COUNT(*) FROM scraped_fertilizers").fetchone()[0]
-    if sf_count == 0:
-        for item in baseline:
+    for item in baseline:
+        existing_sf = conn.execute(
+            "SELECT id, description FROM scraped_fertilizers WHERE fertilizer_key = ? AND source_site = ?",
+            (item["fertilizer_key"], item["source_site"]),
+        ).fetchone()
+        if not existing_sf:
             conn.execute(
                 """
                 INSERT OR IGNORE INTO scraped_fertilizers (
                     fertilizer_key, product_title, npk_ratio, price, unit_label,
-                    image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    image_url, product_url, source_site, crop_tags, severity_tiers, description, is_live, scraped_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item["fertilizer_key"],
@@ -712,9 +721,15 @@ def _seed_scraped_fertilizers(conn):
                     item["source_site"],
                     item["crop_tags"],
                     item["severity_tiers"],
+                    item["description"],
                     item["is_live"],
                     item["scraped_at"],
                 ),
+            )
+        elif not existing_sf["description"]:
+            conn.execute(
+                "UPDATE scraped_fertilizers SET description = ?, crop_tags = ?, severity_tiers = ? WHERE id = ?",
+                (item["description"], item["crop_tags"], item["severity_tiers"], existing_sf["id"]),
             )
 
     best_by_key = {}
@@ -762,6 +777,19 @@ def _seed_initial_data(conn):
         crop_count = conn.execute("SELECT COUNT(*) FROM crops").fetchone()[0]
         fert_count = conn.execute("SELECT COUNT(*) FROM fertilizers").fetchone()[0]
         if crop_count >= 4 and fert_count >= 10:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO crops (name, scientific_name, typical_stages, description, is_supported)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    "Cotton",
+                    "Gossypium hirsutum",
+                    "Seedling,Vegetative,Squaring,Flowering,Boll Development,Maturity",
+                    "Major fiber cash crop sensitive to Bacterial Blight, Alternaria Leaf Spot, Grey Mildew, and Boll Rot.",
+                    1,
+                ),
+            )
             _sync_farmer_primary_crops(conn)
             _seed_scraped_fertilizers(conn)
             return
@@ -920,6 +948,13 @@ def _seed_initial_data(conn):
             "Perennial fruit crop prone to Sigatoka, Cordana, and Pestalotiopsis foliar diseases.",
             1,
         ),
+        (
+            "Cotton",
+            "Gossypium hirsutum",
+            "Seedling,Vegetative,Squaring,Flowering,Boll Development,Maturity",
+            "Major fiber cash crop sensitive to Bacterial Blight, Alternaria Leaf Spot, Grey Mildew, and Boll Rot.",
+            1,
+        ),
     ]
     for crop_row in crops_seed:
         conn.execute(
@@ -1013,6 +1048,20 @@ def _seed_initial_data(conn):
         ("Banana", "Banana___healthy", "Healthy", "Healthy",
          "Broad lush green banana leaves without marginal necrosis or yellow-halo streaks.",
          "Maintain regular drip/basin moisture and potash-rich nutrition during vegetative and bunch stages.", 1),
+
+        # Cotton
+        ("Cotton", "Cotton___Bacterial_blight", "Bacterial Blight", "Bacterial",
+         "Angular water-soaked leaf spots along veins turning dark brown to black with premature shedding.",
+         "Use acid-delinted certified seed, remove infected volunteer cotton, and maintain potassium and micronutrient vigor.", 0),
+        ("Cotton", "Cotton___Alternaria_leaf_spot", "Alternaria Leaf Spot", "Fungal",
+         "Small brown circular spots with concentric rings and cracked dry centers on lower mature leaves.",
+         "Maintain balanced potash, zinc, and humic root health; avoid moisture stress and dense canopy.", 0),
+        ("Cotton", "Cotton___Powdery_mildew", "Grey Mildew / Powdery Mildew", "Fungal",
+         "Whitish-grey powdery fungal growth on leaf undersides leading to yellowing and premature defoliation.",
+         "Ensure proper spacing, remove lower diseased foliage, and balance potassium/boron nutrition.", 0),
+        ("Cotton", "Cotton___healthy", "Healthy", "Healthy",
+         "Healthy green five-lobed cotton foliage with uniform lamina and intact squaring buds.",
+         "Follow split nutrition, boron-micronutrient foliar sprays at squaring, and regular whitefly scouting.", 1),
     ]
 
     for crop_name, class_key, d_name, pathogen, symptoms, prevention, is_healthy in diseases_seed:

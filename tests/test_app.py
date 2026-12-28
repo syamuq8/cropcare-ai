@@ -828,5 +828,197 @@ def test_universal_any_crop_and_any_disease_analysis(test_env):
     assert pdf_resp.data[:4] == b"%PDF"
 
 
+def test_strict_crop_isolation_paddy_vs_cotton_and_description_match(test_env):
+    """Verify strict crop isolation (Paddy vs Cotton), severity differentiation, and description matching."""
+    app, db_path, tmpdir = test_env
+
+    # 1. Paddy/Rice across R1-R4: only Paddy-valid fertilizers, never Cotton-exclusive products
+    paddy_titles_by_tier = {}
+    for sev_cat, sev_pct, disease_name in [
+        ("R1", 18.0, "Rice Blast"),
+        ("R2", 35.0, "Bacterial Leaf Blight"),
+        ("R3", 62.0, "Brown Spot"),
+        ("R4", 82.0, "Rice Blast"),
+    ]:
+        rec = generate_recommendation(
+            crop="Paddy/Rice",
+            disease_name=disease_name,
+            severity_category=sev_cat,
+            severity_percentage=sev_pct,
+            soil_type="Clay Loam",
+            crop_growth_stage="Tillering",
+            db_path=db_path,
+        )
+        prods = rec["nutrient_management"]["recommended_products"]
+        listings = rec["nutrient_management"]["web_scraped_listings"]
+        assert len(prods) >= 1
+        assert len(listings) >= 1
+
+        combined_titles = " | ".join(
+            [p.get("name", "") + " " + p.get("scraped_title", "") for p in prods]
+            + [l.get("product_title", "") for l in listings]
+        )
+        # Strict crop isolation: Cotton / Maize / Chilli products must NEVER leak into Paddy
+        for forbidden in ("BT Cotton", "Boll", "Maize", "Chilli", "Tomatino"):
+            assert forbidden.lower() not in combined_titles.lower(), f"{forbidden} leaked into Paddy {sev_cat}: {combined_titles}"
+
+        # Description match metadata must be present and non-empty
+        assert any(p.get("description_match_reason") or p.get("description") for p in prods)
+        assert any(l.get("description_match_reason") or l.get("description") for l in listings)
+        paddy_titles_by_tier[sev_cat] = {l["product_title"] for l in listings}
+
+    # Verify different percentages / tiers recommend differentiated products
+    assert paddy_titles_by_tier["R1"] != paddy_titles_by_tier["R4"]
+    assert paddy_titles_by_tier["R2"] != paddy_titles_by_tier["R4"]
+
+    # 2. Cotton across R1-R4: only Cotton-valid fertilizers, never Paddy-exclusive products
+    cotton_titles_by_tier = {}
+    for sev_cat, sev_pct, disease_name in [
+        ("R1", 18.0, "Bacterial Blight"),
+        ("R2", 38.0, "Alternaria Leaf Spot"),
+        ("R3", 65.0, "Grey Mildew / Powdery Mildew"),
+        ("R4", 85.0, "Root Wilt"),
+    ]:
+        rec = generate_recommendation(
+            crop="Cotton",
+            disease_name=disease_name,
+            severity_category=sev_cat,
+            severity_percentage=sev_pct,
+            soil_type="Black Cotton",
+            crop_growth_stage="Flowering",
+            db_path=db_path,
+        )
+        prods = rec["nutrient_management"]["recommended_products"]
+        listings = rec["nutrient_management"]["web_scraped_listings"]
+        assert len(prods) >= 1
+        assert len(listings) >= 1
+
+        combined_titles = " | ".join(
+            [p.get("name", "") + " " + p.get("scraped_title", "") for p in prods]
+            + [l.get("product_title", "") for l in listings]
+        )
+        # Strict crop isolation: Paddy / Dhan / Maize / Banana products must NEVER leak into Cotton
+        for forbidden in ("Paddy", "Dhan Bali", "Silfert", "OSA-2", "Maize", "Banana", "Chilli"):
+            assert forbidden.lower() not in combined_titles.lower(), f"{forbidden} leaked into Cotton {sev_cat}: {combined_titles}"
+
+        assert any(p.get("description_match_reason") or p.get("description") for p in prods)
+        cotton_titles_by_tier[sev_cat] = {l["product_title"] for l in listings}
+
+    assert cotton_titles_by_tier["R1"] != cotton_titles_by_tier["R4"]
+
+    # 3. End-to-end /analyze upload for Cotton & Paddy/Rice verifies clean HTML output without cross-crop leakage
+    client = app.test_client()
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+
+    cotton_leaf = _create_synthetic_leaf_image(os.path.join(tmpdir, "cotton_blight.jpg"), infected_fraction=0.35)
+    with open(cotton_leaf, "rb") as fh:
+        resp_cotton = client.post(
+            "/analyze",
+            data={
+                "farmer_id": "1",
+                "crop": "Cotton",
+                "custom_disease_observation": "Bacterial Blight",
+                "leaf_image": (fh, "cotton_blight.jpg"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert resp_cotton.status_code == 200
+    cotton_html = resp_cotton.data.decode("utf-8")
+    assert "Cotton" in cotton_html
+    assert "Paddy 1st Spray Combo" not in cotton_html
+    assert "Dhan Bali Vikas Combo" not in cotton_html
+    assert "Description Match" in cotton_html
+
+    paddy_leaf = _create_synthetic_leaf_image(os.path.join(tmpdir, "paddy_blast.jpg"), infected_fraction=0.40)
+    with open(paddy_leaf, "rb") as fh:
+        resp_paddy = client.post(
+            "/analyze",
+            data={
+                "farmer_id": "1",
+                "crop": "Paddy/Rice",
+                "custom_disease_observation": "Rice Blast",
+                "leaf_image": (fh, "paddy_blast.jpg"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert resp_paddy.status_code == 200
+    paddy_html = resp_paddy.data.decode("utf-8")
+    assert "Paddy/Rice" in paddy_html
+    assert "Multiplex BT Cotton Micronutrient" not in paddy_html
+
+
+def test_complete_multilanguage_switch_en_te_hi(test_env):
+    """Verify full UI switches cleanly across English, Telugu (తెలుగు), and Hindi (हिन्दी)."""
+    app, _db_path, tmpdir = test_env
+    client = app.test_client()
+
+    # 1. Switch to Telugu on Login page and verify session/cookie persistence across authenticated screens
+    r_te_login = client.get("/set-language/te?next=/login", follow_redirects=True)
+    assert r_te_login.status_code == 200
+    assert "సైన్ ఇన్" in r_te_login.data.decode("utf-8")
+
+    # Login as admin and check Admin Dashboard, Upload, Farmers, Fertilizers, History all render Telugu
+    client.post("/login", data={"identifier": "admin", "password": "Admin@123"}, follow_redirects=True)
+    r_te_admin = client.get("/admin/dashboard")
+    te_admin_html = r_te_admin.data.decode("utf-8")
+    assert "అడ్మినిస్ట్రేటర్ కంట్రోల్ సెంటర్" in te_admin_html
+    assert "వరి" in te_admin_html  # Paddy/Rice translated
+    assert "పత్తి" in te_admin_html  # Cotton translated
+
+    te_upload_html = client.get("/upload").data.decode("utf-8")
+    assert "ఆకు చిత్రం అప్‌లోడ్" in te_upload_html
+
+    te_farmers_html = client.get("/farmers").data.decode("utf-8")
+    assert "రైతు నమోదు &amp; ప్రొఫైల్స్" in te_farmers_html
+
+    te_fert_html = client.get("/fertilizers").data.decode("utf-8")
+    assert "ఎరువుల స్టాక్ &amp; వినియోగదారు బిల్లింగ్" in te_fert_html
+
+    te_hist_html = client.get("/history").data.decode("utf-8")
+    assert "విశ్లేషణ చరిత్ర" in te_hist_html
+
+    # Run a leaf scan in Telugu mode and verify results page in Telugu
+    leaf_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "te_leaf.jpg"), infected_fraction=0.35)
+    with open(leaf_path, "rb") as fh:
+        r_te_res = client.post(
+            "/analyze",
+            data={"farmer_id": "1", "crop": "Cotton", "leaf_image": (fh, "te_leaf.jpg")},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    te_res_html = r_te_res.data.decode("utf-8")
+    assert "వ్యాధి తీవ్రత విశ్లేషణ" in te_res_html
+    assert "పత్తి" in te_res_html
+
+    # 2. Switch to Hindi and verify complete translation across screens
+    r_hi_admin = client.get("/set-language/hi?next=/admin/dashboard", follow_redirects=True)
+    hi_admin_html = r_hi_admin.data.decode("utf-8")
+    assert "एडमिन डैशबोर्ड" in hi_admin_html
+    assert "धान / चावल" in hi_admin_html
+    assert "कपास" in hi_admin_html
+
+    hi_upload_html = client.get("/upload").data.decode("utf-8")
+    assert "पत्ती स्कैन" in hi_upload_html
+
+    hi_fert_html = client.get("/fertilizers").data.decode("utf-8")
+    assert "उर्वरक स्टॉक एवं ग्राहक बिलिंग" in hi_fert_html
+
+    hi_hist_html = client.get("/history").data.decode("utf-8")
+    assert "विश्लेषण इतिहास" in hi_hist_html
+
+    # Also test ?lang=hi query param on logout/login
+    client.get("/logout")
+    r_hi_login = client.get("/login?lang=hi")
+    assert "साइन इन करें" in r_hi_login.data.decode("utf-8")
+
+    # 3. Switch back to English and verify restoration
+    r_en_login = client.get("/set-language/en?next=/login", follow_redirects=True)
+    assert "Sign In" in r_en_login.data.decode("utf-8")
+    assert "అడ్మిన్" not in r_en_login.data.decode("utf-8")
+
+
+
 
 

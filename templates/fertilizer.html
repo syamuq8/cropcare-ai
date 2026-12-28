@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Fertilizer Shop &amp; Billing — CropCare AI{% endblock %}
-{% block page_title %}Fertilizer Inventory &amp; Customer Billing{% endblock %}
-{% block page_subtitle %}Manage Shop Stock, Update Prices, Search Products &amp; Generate Farmer Invoices{% endblock %}
+{% block title %}{{ t('nav_fertilizer_billing') }} — {{ t('app_name') }}{% endblock %}
+{% block page_title %}{{ t('fert_page_title') }}{% endblock %}
+{% block page_subtitle %}{{ t('fert_page_sub') }}{% endblock %}
 
 {% block content %}
 <div class="row g-4 mb-4">
   <!-- Customer Bill Generator -->
   <div class="col-lg-7">
     <div class="agri-card p-4 h-100">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-receipt-cutoff me-2"></i>Generate Customer Bill</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-receipt-cutoff me-2"></i>{{ t('generate_bill') }}</h6>
       <form method="POST" action="{{ url_for('create_bill') }}">
         {% if preselect_analysis %}
         <input type="hidden" name="analysis_id" value="{{ preselect_analysis }}">
         {% endif %}
         <div class="row g-2 mb-3">
           <div class="col-md-7">
-            <label class="small fw-semibold">Farmer *</label>
+            <label class="small fw-semibold">{{ t('farmer') }} *</label>
             <select name="farmer_id" class="form-select form-select-sm" required>
-              <option value="">-- Select Farmer --</option>
+              <option value="">{{ t('select_farmer_opt') }}</option>
               {% for f in farmers %}
               <option value="{{ f.id }}" {% if preselect_farmer == f.id %}selected{% endif %}>
                 {{ f.farmer_name }} ({{ f.village }} - {{ f.mobile_number }})
@@ -26,12 +26,12 @@
             </select>
           </div>
           <div class="col-md-5">
-            <label class="small fw-semibold">Payment Method</label>
+            <label class="small fw-semibold">{{ t('payment_method') }}</label>
             <select name="payment_method" class="form-select form-select-sm">
-              <option value="Cash">Cash</option>
-              <option value="UPI">UPI</option>
-              <option value="Card">Card</option>
-              <option value="Credit">Shop Credit</option>
+              <option value="Cash">{{ tr_term('Cash') }}</option>
+              <option value="UPI">{{ tr_term('UPI') }}</option>
+              <option value="Card">{{ tr_term('Card') }}</option>
+              <option value="Credit">{{ tr_term('Shop Credit') }}</option>
             </select>
           </div>
         </div>
@@ -39,7 +39,7 @@
         <div class="table-responsive mb-2">
           <table class="table table-sm align-middle">
             <thead class="table-light">
-              <tr><th>Product</th><th style="width:95px;">Qty</th><th>Unit Price</th><th>Line Total</th><th></th></tr>
+              <tr><th>{{ t('product') }}</th><th style="width:95px;">{{ t('qty') }}</th><th>{{ t('unit_price') }}</th><th>{{ t('line_total') }}</th><th></th></tr>
             </thead>
             <tbody id="billingItemsBody">
               <tr>
@@ -47,7 +47,7 @@
                   <select name="fertilizer_id[]" class="form-select form-select-sm bill-fert-select" required>
                     {% for item in inventory %}
                     <option value="{{ item.fertilizer_id }}" data-price="{{ item.selling_price }}">
-                      {{ item.name }} (Stock: {{ item.stock_quantity }} {{ item.unit }})
+                      {{ item.name }} ({{ t('stock_word') }}: {{ item.stock_quantity }} {{ item.unit }})
                     </option>
                     {% endfor %}
                   </select>
@@ -62,22 +62,22 @@
         </div>
 
         <button type="button" id="addBillRowBtn" class="btn btn-sm btn-outline-agri mb-3">
-          <i class="bi bi-plus me-1"></i>Add Product Line
+          <i class="bi bi-plus me-1"></i>{{ t('add_product_line') }}
         </button>
 
         <div class="row g-2 align-items-center bg-light p-3 rounded-3">
           <div class="col-md-4">
-            <label class="small fw-semibold">Discount (₹)</label>
+            <label class="small fw-semibold">{{ t('discount') }} (₹)</label>
             <input type="number" step="0.5" min="0" name="discount" id="billDiscountInput" value="0" class="form-control form-control-sm">
           </div>
           <div class="col-md-8 text-md-end small">
-            <div>Subtotal: <strong id="billSubtotalDisplay">₹0.00</strong> | GST (5%): <strong id="billGstDisplay">₹0.00</strong></div>
-            <div class="fs-5 fw-bold text-success mt-1">Grand Total: <span id="billTotalDisplay">₹0.00</span></div>
+            <div>{{ t('subtotal') }}: <strong id="billSubtotalDisplay">₹0.00</strong> | {{ t('gst_5') }}: <strong id="billGstDisplay">₹0.00</strong></div>
+            <div class="fs-5 fw-bold text-success mt-1">{{ t('grand_total') }}: <span id="billTotalDisplay">₹0.00</span></div>
           </div>
         </div>
 
         <button type="submit" class="btn btn-agri w-100 mt-3">
-          <i class="bi bi-check2-circle me-1"></i>Issue Bill &amp; Deduct Stock
+          <i class="bi bi-check2-circle me-1"></i>{{ t('issue_bill') }}
         </button>
       </form>
     </div>
@@ -86,55 +86,58 @@
   <!-- Add New Fertilizer Product -->
   <div class="col-lg-5">
     <div class="agri-card p-4 h-100">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-plus-square me-2"></i>Add Fertilizer to Catalog</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-plus-square me-2"></i>{{ t('add_fertilizer_catalog') }}</h6>
       <form method="POST" action="{{ url_for('fertilizer_create') }}" class="row g-2">
         <div class="col-12">
-          <label class="small fw-semibold">Fertilizer Name *</label>
+          <label class="small fw-semibold">{{ t('fertilizer_name') }} *</label>
           <input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Boronated Calcium Nitrate">
         </div>
         <div class="col-6">
-          <label class="small fw-semibold">Category *</label>
+          <label class="small fw-semibold">{{ t('category') }} *</label>
           <select name="category" class="form-select form-select-sm" required>
-            <option>NPK Complex</option><option>Potassic</option><option>Nitrogenous</option>
-            <option>Phosphatic</option><option>Micronutrient</option><option>Secondary Nutrient</option><option>Organic Amendment</option>
+            {% for cat_opt in ['NPK Complex', 'Potassic', 'Nitrogenous', 'Phosphatic', 'Micronutrient', 'Secondary Nutrient', 'Organic Amendment'] %}
+            <option value="{{ cat_opt }}">{{ tr_term(cat_opt) }}</option>
+            {% endfor %}
           </select>
         </div>
         <div class="col-6">
-          <label class="small fw-semibold">NPK Ratio *</label>
+          <label class="small fw-semibold">{{ t('npk_ratio') }} *</label>
           <input type="text" name="npk_ratio" class="form-control form-control-sm" required placeholder="e.g. 19-19-19">
         </div>
         <div class="col-12">
-          <label class="small fw-semibold">Nutrient Composition *</label>
+          <label class="small fw-semibold">{{ t('nutrient_comp') }} *</label>
           <input type="text" name="nutrients" class="form-control form-control-sm" required placeholder="e.g. 19% N, 19% P2O5, 19% K2O">
         </div>
         <div class="col-4">
-          <label class="small fw-semibold">Formulation</label>
+          <label class="small fw-semibold">{{ t('formulation') }}</label>
           <select name="formulation" class="form-select form-select-sm">
-            <option>Granular</option><option>Water Soluble</option><option>Liquid</option><option>Powder</option>
+            {% for form_opt in ['Granular', 'Water Soluble', 'Liquid', 'Powder'] %}
+            <option value="{{ form_opt }}">{{ tr_term(form_opt) }}</option>
+            {% endfor %}
           </select>
         </div>
         <div class="col-4">
-          <label class="small fw-semibold">Unit</label>
+          <label class="small fw-semibold">{{ t('unit') }}</label>
           <input type="text" name="unit" class="form-control form-control-sm" value="kg">
         </div>
         <div class="col-4">
-          <label class="small fw-semibold">Base Price (₹)</label>
+          <label class="small fw-semibold">{{ t('base_price') }} (₹)</label>
           <input type="number" step="0.5" min="0" name="unit_price" class="form-control form-control-sm" required>
         </div>
         <div class="col-6">
-          <label class="small fw-semibold">Initial Stock</label>
+          <label class="small fw-semibold">{{ t('initial_stock') }}</label>
           <input type="number" step="0.5" min="0" name="stock_quantity" class="form-control form-control-sm" value="50">
         </div>
         <div class="col-6">
-          <label class="small fw-semibold">Selling Price (₹)</label>
-          <input type="number" step="0.5" min="0" name="selling_price" class="form-control form-control-sm" placeholder="Optional">
+          <label class="small fw-semibold">{{ t('selling_price') }} (₹)</label>
+          <input type="number" step="0.5" min="0" name="selling_price" class="form-control form-control-sm" placeholder="{{ t('optional_word') }}">
         </div>
         <div class="col-12">
-          <label class="small fw-semibold">Product Image URL (Optional)</label>
-          <input type="url" name="image_url" class="form-control form-control-sm" placeholder="https://... (auto-assigned if blank)">
+          <label class="small fw-semibold">{{ t('image_url') }} ({{ t('optional_word') }})</label>
+          <input type="url" name="image_url" class="form-control form-control-sm" placeholder="https://...">
         </div>
         <div class="col-12 mt-2">
-          <button type="submit" class="btn btn-agri btn-sm w-100">Add Fertilizer Product</button>
+          <button type="submit" class="btn btn-agri btn-sm w-100">{{ t('add_fert_btn') }}</button>
         </div>
       </form>
     </div>
@@ -144,15 +147,15 @@
 <!-- Shop Inventory Table -->
 <div class="agri-card p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h6 class="fw-bold text-success-emphasis mb-0">Shop Fertilizer Inventory ({{ inventory|length }})</h6>
+    <h6 class="fw-bold text-success-emphasis mb-0">{{ t('shop_inventory_title') }} ({{ inventory|length }})</h6>
     <div class="d-flex flex-wrap gap-2">
       <form method="POST" action="{{ url_for('fertilizers_scrape_refresh') }}" class="m-0">
         <button type="submit" class="btn btn-sm btn-outline-success">
-          <i class="bi bi-cloud-download me-1"></i>Scrape Live Prices &amp; Images
+          <i class="bi bi-cloud-download me-1"></i>{{ t('scrape_live_btn') }}
         </button>
       </form>
       <form method="GET" action="{{ url_for('fertilizer_management') }}" class="d-flex gap-2">
-        <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search product, NPK, category...">
+        <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="{{ t('search_fert_placeholder') }}">
         <button type="submit" class="btn btn-sm btn-agri"><i class="bi bi-search"></i></button>
       </form>
     </div>
@@ -161,7 +164,7 @@
   <div class="table-responsive">
     <table class="table table-hover table-agri mb-0">
       <thead>
-        <tr><th>Fertilizer</th><th>Category &amp; NPK</th><th>Quick Stock &amp; Price Update</th><th>Status</th><th>Actions</th></tr>
+        <tr><th>{{ t('fertilizer_col') }}</th><th>{{ t('category_npk') }}</th><th>{{ t('quick_stock_price') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
       </thead>
       <tbody>
         {% for item in inventory %}
@@ -175,39 +178,39 @@
                    style="width:44px;height:44px;object-fit:contain;flex-shrink:0;">
               <div>
                 <div class="fw-semibold">{{ item.name }}</div>
-                <div class="small text-muted">{{ item.nutrients }} ({{ item.formulation }})</div>
+                <div class="small text-muted">{{ item.nutrients }} ({{ tr_term(item.formulation) }})</div>
               </div>
             </div>
           </td>
           <td>
-            <span class="badge bg-success-subtle text-success-emphasis">{{ item.category }}</span>
+            <span class="badge bg-success-subtle text-success-emphasis">{{ tr_term(item.category) }}</span>
             <div class="small mt-1"><code>{{ item.npk_ratio }}</code></div>
           </td>
           <td>
             {% if item.inventory_id %}
             <form method="POST" action="{{ url_for('inventory_quick_update', inventory_id=item.inventory_id) }}" class="d-flex gap-1 align-items-center">
-              <input type="number" step="0.5" min="0" name="stock_quantity" value="{{ item.stock_quantity }}" class="form-control form-control-sm" style="width:85px;" title="Stock">
+              <input type="number" step="0.5" min="0" name="stock_quantity" value="{{ item.stock_quantity }}" class="form-control form-control-sm" style="width:85px;" title="{{ t('stock_word') }}">
               <span class="small text-muted">{{ item.unit }}</span>
-              <input type="number" step="0.5" min="0" name="selling_price" value="{{ item.selling_price }}" class="form-control form-control-sm" style="width:85px;" title="Selling Price ₹">
-              <button type="submit" class="btn btn-sm btn-outline-agri" title="Save Stock/Price"><i class="bi bi-check-lg"></i></button>
+              <input type="number" step="0.5" min="0" name="selling_price" value="{{ item.selling_price }}" class="form-control form-control-sm" style="width:85px;" title="{{ t('selling_price') }}">
+              <button type="submit" class="btn btn-sm btn-outline-agri" title="{{ t('btn_save') }}"><i class="bi bi-check-lg"></i></button>
             </form>
             {% else %}
-            <span class="small text-muted">Not stocked</span>
+            <span class="small text-muted">{{ t('not_stocked') }}</span>
             {% endif %}
           </td>
           <td>
             {% if item.stock_quantity <= 0 %}
-            <span class="badge bg-danger">Out of Stock</span>
+            <span class="badge bg-danger">{{ t('out_of_stock') }}</span>
             {% elif item.stock_quantity <= item.reorder_level %}
-            <span class="badge bg-warning text-dark">Low Stock</span>
+            <span class="badge bg-warning text-dark">{{ t('low_stock') }}</span>
             {% else %}
-            <span class="badge bg-success">In Stock</span>
+            <span class="badge bg-success">{{ t('in_stock') }}</span>
             {% endif %}
           </td>
           <td>
             <div class="d-flex gap-1">
               <button class="btn btn-sm btn-outline-agri" data-bs-toggle="modal" data-bs-target="#editFertModal{{ item.fertilizer_id }}"><i class="bi bi-pencil"></i></button>
-              <form method="POST" action="{{ url_for('fertilizer_remove', fertilizer_id=item.fertilizer_id) }}" onsubmit="return confirm('Delete {{ item.name }}?');">
+              <form method="POST" action="{{ url_for('fertilizer_remove', fertilizer_id=item.fertilizer_id) }}" onsubmit="return confirm('{{ t('btn_delete') }} {{ item.name }}?');">
                 <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash"></i></button>
               </form>
             </div>
@@ -223,8 +226,8 @@
 <div class="agri-card p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-      <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-globe2 me-2"></i>Web-Scraped Fertilizer Prices &amp; Images ({{ scraped_offers|length }})</h6>
-      <div class="small text-muted">Product prices and images aggregated across Utkarsh Agro, Krishi Seva Kendra, AgriPlex India, FarmersStop &amp; Ugaoo.</div>
+      <h6 class="fw-bold text-success-emphasis mb-0"><i class="bi bi-globe2 me-2"></i>{{ t('fert_scraped_heading') }} ({{ scraped_offers|length }})</h6>
+      <div class="small text-muted">{{ t('scraped_desc_note') }}</div>
     </div>
   </div>
   {% if scraped_offers %}
@@ -239,7 +242,7 @@
              style="width:58px;height:58px;object-fit:contain;flex-shrink:0;">
         <div class="min-w-0 flex-grow-1">
           <div class="fw-semibold small text-truncate" title="{{ offer.product_title }}">{{ offer.product_title }}</div>
-          <div class="small text-muted">{{ offer.fertilizer_key }} &bull; {{ offer.severity_tiers }}</div>
+          <div class="small text-muted">{{ tr_term(offer.crop_tags or offer.fertilizer_key) }} &bull; {{ offer.severity_tiers }}</div>
           <div class="d-flex justify-content-between align-items-center mt-1">
             <span class="badge bg-white text-dark border">{{ offer.source_site }}</span>
             <strong class="text-success small">₹{{ "%.2f"|format(offer.price) }} / {{ offer.unit_label }}</strong>
@@ -250,16 +253,16 @@
     {% endfor %}
   </div>
   {% else %}
-  <div class="text-muted small">Click "Scrape Live Prices &amp; Images" above to fetch agricultural marketplace listings.</div>
+  <div class="text-muted small">{{ t('scraped_empty_note') }}</div>
   {% endif %}
 </div>
 
 <!-- Purchase History -->
 <div class="agri-card p-4">
-  <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-clock-history me-2"></i>Customer Purchase History</h6>
+  <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-clock-history me-2"></i>{{ t('purchase_history') }}</h6>
   <div class="table-responsive">
     <table class="table table-sm table-agri mb-0">
-      <thead><tr><th>Bill #</th><th>Farmer</th><th>Items Sold</th><th>Payment</th><th>Total (incl. GST)</th><th>Date</th></tr></thead>
+      <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('items_sold') }}</th><th>{{ t('payment_col') }}</th><th>{{ t('total_incl_gst') }}</th><th>{{ t('date') }}</th></tr></thead>
       <tbody>
         {% for s in sales %}
         <tr>
@@ -270,12 +273,12 @@
             <div>{{ it.fertilizer_name }} × {{ it.quantity }} {{ it.unit }} (₹{{ "%.2f"|format(it.line_total) }})</div>
             {% endfor %}
           </td>
-          <td><span class="badge bg-light text-dark border">{{ s.payment_method }}</span></td>
+          <td><span class="badge bg-light text-dark border">{{ tr_term(s.payment_method) }}</span></td>
           <td class="fw-bold text-success">₹{{ "%.2f"|format(s.total_amount) }}</td>
           <td class="small text-muted">{{ s.created_at }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-center text-muted py-4">No bills generated yet.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">{{ t('no_bills_yet') }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -288,24 +291,24 @@
     <div class="modal-content">
       <form method="POST" action="{{ url_for('fertilizer_update', fertilizer_id=item.fertilizer_id) }}">
         <div class="modal-header">
-          <h6 class="modal-title fw-bold text-success-emphasis">Edit Fertilizer — {{ item.name }}</h6>
+          <h6 class="modal-title fw-bold text-success-emphasis">{{ t('edit_fert_heading') }} — {{ item.name }}</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-2">
-          <div class="col-12"><label class="form-label small fw-semibold">Name</label><input name="name" class="form-control form-control-sm" value="{{ item.name }}" required></div>
-          <div class="col-6"><label class="form-label small fw-semibold">Category</label><input name="category" class="form-control form-control-sm" value="{{ item.category }}" required></div>
-          <div class="col-6"><label class="form-label small fw-semibold">NPK Ratio</label><input name="npk_ratio" class="form-control form-control-sm" value="{{ item.npk_ratio }}" required></div>
-          <div class="col-12"><label class="form-label small fw-semibold">Nutrients</label><input name="nutrients" class="form-control form-control-sm" value="{{ item.nutrients }}" required></div>
-          <div class="col-4"><label class="form-label small fw-semibold">Formulation</label><input name="formulation" class="form-control form-control-sm" value="{{ item.formulation }}"></div>
-          <div class="col-4"><label class="form-label small fw-semibold">Unit</label><input name="unit" class="form-control form-control-sm" value="{{ item.unit }}"></div>
-          <div class="col-4"><label class="form-label small fw-semibold">Unit Price (₹)</label><input type="number" step="0.5" name="unit_price" class="form-control form-control-sm" value="{{ item.unit_price }}" required></div>
-          <div class="col-6"><label class="form-label small fw-semibold">Stock Qty</label><input type="number" step="0.5" name="stock_quantity" class="form-control form-control-sm" value="{{ item.stock_quantity }}"></div>
-          <div class="col-6"><label class="form-label small fw-semibold">Selling Price (₹)</label><input type="number" step="0.5" name="selling_price" class="form-control form-control-sm" value="{{ item.selling_price }}"></div>
-          <div class="col-12"><label class="form-label small fw-semibold">Image URL</label><input type="text" name="image_url" class="form-control form-control-sm" value="{{ item.image_url or '' }}"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">{{ t('name_label') }}</label><input name="name" class="form-control form-control-sm" value="{{ item.name }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">{{ t('category') }}</label><input name="category" class="form-control form-control-sm" value="{{ item.category }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">{{ t('npk_ratio') }}</label><input name="npk_ratio" class="form-control form-control-sm" value="{{ item.npk_ratio }}" required></div>
+          <div class="col-12"><label class="form-label small fw-semibold">{{ t('nutrients_short') }}</label><input name="nutrients" class="form-control form-control-sm" value="{{ item.nutrients }}" required></div>
+          <div class="col-4"><label class="form-label small fw-semibold">{{ t('formulation') }}</label><input name="formulation" class="form-control form-control-sm" value="{{ item.formulation }}"></div>
+          <div class="col-4"><label class="form-label small fw-semibold">{{ t('unit') }}</label><input name="unit" class="form-control form-control-sm" value="{{ item.unit }}"></div>
+          <div class="col-4"><label class="form-label small fw-semibold">{{ t('unit_price') }} (₹)</label><input type="number" step="0.5" name="unit_price" class="form-control form-control-sm" value="{{ item.unit_price }}" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">{{ t('stock_qty') }}</label><input type="number" step="0.5" name="stock_quantity" class="form-control form-control-sm" value="{{ item.stock_quantity }}"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">{{ t('selling_price') }} (₹)</label><input type="number" step="0.5" name="selling_price" class="form-control form-control-sm" value="{{ item.selling_price }}"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">{{ t('image_url') }}</label><input type="text" name="image_url" class="form-control form-control-sm" value="{{ item.image_url or '' }}"></div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
-          <button type="submit" class="btn btn-sm btn-agri">Update</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">{{ t('close_btn') }}</button>
+          <button type="submit" class="btn btn-sm btn-agri">{{ t('btn_update') }}</button>
         </div>
       </form>
     </div>

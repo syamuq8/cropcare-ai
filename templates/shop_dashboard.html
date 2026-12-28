@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Shop Dashboard — CropCare AI{% endblock %}
-{% block page_title %}{{ shop.shop_name if shop else 'Fertilizer Shop Dashboard' }}{% endblock %}
-{% block page_subtitle %}Walk-In Farmer Diagnostics, Leaf Severity Scanning &amp; Inventory Operations{% endblock %}
+{% block title %}{{ t('nav_shop_dashboard') }} — {{ t('app_name') }}{% endblock %}
+{% block page_title %}{{ shop.shop_name if shop else t('nav_shop_dashboard') }}{% endblock %}
+{% block page_subtitle %}{{ t('walk_in_banner_desc') }}{% endblock %}
 
 {% block content %}
 <div class="row g-3 mb-4">
@@ -9,7 +9,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-start">
         <div>
-          <div class="kpi-label">Registered Farmers</div>
+          <div class="kpi-label">{{ t('registered_farmers') }}</div>
           <div class="kpi-value mt-1">{{ analytics.total_farmers }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-people-fill"></i></div>
@@ -20,7 +20,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-start">
         <div>
-          <div class="kpi-label">Leaf Analyses</div>
+          <div class="kpi-label">{{ t('leaf_analyses') }}</div>
           <div class="kpi-value mt-1">{{ analytics.total_analyses }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-microscope"></i></div>
@@ -31,7 +31,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-start">
         <div>
-          <div class="kpi-label">Low Stock Alerts</div>
+          <div class="kpi-label">{{ t('low_stock_alerts') }}</div>
           <div class="kpi-value mt-1 {% if low_stock_items %}text-warning{% endif %}">{{ low_stock_items|length }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-exclamation-triangle"></i></div>
@@ -42,7 +42,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-start">
         <div>
-          <div class="kpi-label">Total Sales</div>
+          <div class="kpi-label">{{ t('total_sales') }}</div>
           <div class="kpi-value mt-1">₹{{ "%.0f"|format(analytics.total_sales_value) }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-receipt"></i></div>
@@ -55,20 +55,18 @@
 <div class="agri-card p-4 mb-4" style="background: linear-gradient(120deg, #14532d 0%, #1b5e20 70%, #2e7d32 100%); color: #fff;">
   <div class="row align-items-center g-3">
     <div class="col-lg-8">
-      <h5 class="fw-bold mb-1">Walk-In Farmer Diagnostic Counter</h5>
-      <p class="small text-white-75 mb-0">
-        Register a visiting farmer, upload or capture their leaf image, evaluate OpenCV R1–R4 disease severity, generate an evidence-based PDF advisory, and bill only agronomically justified shop stock.
-      </p>
+      <h5 class="fw-bold mb-1">{{ t('walk_in_banner_title') }}</h5>
+      <p class="small text-white-75 mb-0">{{ t('walk_in_banner_desc') }}</p>
     </div>
     <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
       <a href="{{ url_for('farmer_management') }}" class="btn btn-light btn-sm fw-semibold text-success-emphasis">
-        <i class="bi bi-person-plus me-1"></i>Register Farmer
+        <i class="bi bi-person-plus me-1"></i>{{ t('btn_register_farmer') }}
       </a>
       <a href="{{ url_for('upload_page') }}" class="btn btn-success btn-sm fw-semibold border border-light-subtle">
-        <i class="bi bi-camera me-1"></i>Scan Leaf Image
+        <i class="bi bi-camera me-1"></i>{{ t('scan_leaf_image') }}
       </a>
       <a href="{{ url_for('fertilizer_management') }}" class="btn btn-outline-light btn-sm fw-semibold">
-        <i class="bi bi-receipt me-1"></i>Billing &amp; Stock
+        <i class="bi bi-receipt me-1"></i>{{ t('billing_and_stock') }}
       </a>
     </div>
   </div>
@@ -77,14 +75,14 @@
 <div class="row g-4 mb-4">
   <div class="col-lg-6">
     <div class="agri-card p-3 h-100">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bar-chart-line me-2"></i>Crop-wise Diagnostic Volume</h6>
-      <canvas id="shopCropChart" height="200"></canvas>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bar-chart-line me-2"></i>{{ t('crop_diag_volume') }}</h6>
+      <div class="chart-box"><canvas id="shopCropChart"></canvas></div>
     </div>
   </div>
   <div class="col-lg-6">
     <div class="agri-card p-3 h-100">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-speedometer2 me-2"></i>Severity Distribution (R1–R4)</h6>
-      <canvas id="shopSeverityChart" height="200"></canvas>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-speedometer2 me-2"></i>{{ t('severity_distribution') }}</h6>
+      <div class="chart-box"><canvas id="shopSeverityChart"></canvas></div>
     </div>
   </div>
 </div>
@@ -93,23 +91,23 @@
   <div class="col-lg-7">
     <div class="agri-card p-3 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h6 class="fw-bold text-success-emphasis mb-0">Recent Leaf Analyses</h6>
-        <a href="{{ url_for('analysis_history') }}" class="small fw-semibold text-success text-decoration-none">View All History &rarr;</a>
+        <h6 class="fw-bold text-success-emphasis mb-0">{{ t('recent_leaf_analyses') }}</h6>
+        <a href="{{ url_for('analysis_history') }}" class="small fw-semibold text-success text-decoration-none">{{ t('view_full_history') }} &rarr;</a>
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-agri mb-0">
-          <thead><tr><th>Code</th><th>Farmer</th><th>Crop</th><th>Severity</th><th>Action</th></tr></thead>
+          <thead><tr><th>Code</th><th>{{ t('farmer') }}</th><th>{{ t('crop') }}</th><th>{{ t('severity') }}</th><th>{{ t('actions') }}</th></tr></thead>
           <tbody>
             {% for row in analytics.recent_analyses %}
             <tr>
               <td class="fw-semibold small">{{ row.analysis_code }}</td>
               <td>{{ row.farmer_name }}</td>
-              <td>{{ row.selected_crop }}</td>
+              <td>{{ tr_term(row.selected_crop) }}</td>
               <td><span class="badge-severity badge-{{ row.severity_category|lower }}">{{ row.severity_category }} ({{ row.severity_percentage }}%)</span></td>
-              <td><a href="{{ url_for('analysis_results', analysis_id=row.id) }}" class="btn btn-sm btn-outline-agri">Report</a></td>
+              <td><a href="{{ url_for('analysis_results', analysis_id=row.id) }}" class="btn btn-sm btn-outline-agri">{{ t('report') }}</a></td>
             </tr>
             {% else %}
-            <tr><td colspan="5" class="text-center text-muted py-4">No analyses yet. Click "Scan Leaf Image" to run your first diagnosis.</td></tr>
+            <tr><td colspan="5" class="text-center text-muted py-4">-</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -120,12 +118,12 @@
   <div class="col-lg-5">
     <div class="agri-card p-3 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h6 class="fw-bold text-success-emphasis mb-0">Recent Shop Bills</h6>
-        <a href="{{ url_for('fertilizer_management') }}" class="small fw-semibold text-success text-decoration-none">Manage Billing &rarr;</a>
+        <h6 class="fw-bold text-success-emphasis mb-0">{{ t('nav_fertilizer_billing') }}</h6>
+        <a href="{{ url_for('fertilizer_management') }}" class="small fw-semibold text-success text-decoration-none">{{ t('billing_and_stock') }} &rarr;</a>
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-agri mb-0">
-          <thead><tr><th>Bill #</th><th>Farmer</th><th>Total</th><th>Date</th></tr></thead>
+          <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('grand_total') }}</th><th>{{ t('date') }}</th></tr></thead>
           <tbody>
             {% for s in sales %}
             <tr>
@@ -135,7 +133,7 @@
               <td class="small text-muted">{{ s.created_at }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="4" class="text-center text-muted py-4">No customer bills issued yet.</td></tr>
+            <tr><td colspan="4" class="text-center text-muted py-4">-</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -153,8 +151,8 @@
 
   new Chart(document.getElementById('shopCropChart'), {
     type: 'bar',
-    data: { labels: cLabels, datasets: [{ label: 'Leaf Scans', data: cCounts, backgroundColor: '#1b5e20', borderRadius: 8 }] },
-    options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    data: { labels: cLabels, datasets: [{ label: (window.CC_I18N && window.CC_I18N.analysesLabel) || 'Leaf Scans', data: cCounts, backgroundColor: '#1b5e20', borderRadius: 8 }] },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
   });
 
   const sOrder = ['R1', 'R2', 'R3', 'R4'];
@@ -162,10 +160,10 @@
   new Chart(document.getElementById('shopSeverityChart'), {
     type: 'doughnut',
     data: {
-      labels: ['R1 Low', 'R2 Moderate', 'R3 High', 'R4 Critical'],
+      labels: ['R1 (0-25%)', 'R2 (25-50%)', 'R3 (50-75%)', 'R4 (>75%)'],
       datasets: [{ data: sOrder.map(k => sMap[k] || 0), backgroundColor: ['#22c55e', '#f59e0b', '#f97316', '#dc2626'] }]
     },
-    options: { plugins: { legend: { position: 'bottom' } } }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
   });
 </script>
 {% endblock %}

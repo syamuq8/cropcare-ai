@@ -80,6 +80,14 @@ from fertilizer_recommendation.recommendation import generate_recommendation
 from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
 from reports.pdf_generator import generate_analysis_pdf
 from severity_detection.severity import analyze_disease_severity
+from utils.i18n import (
+    SUPPORTED_LANGUAGES,
+    VALID_LANG_CODES,
+    get_js_i18n_bundle,
+    get_localized_severity_banner,
+    get_translator,
+    translate_term,
+)
 
 
 SOIL_TYPES = [
@@ -115,7 +123,15 @@ def create_app(test_config=None):
 
     @app.before_request
     def ensure_runtime_ready():
-        """Ensure writable dirs & database stay initialized across serverless instances."""
+        """Ensure writable dirs, database, and selected UI language persist across requests."""
+        q_lang = (request.args.get("lang") or "").strip().lower()
+        if q_lang in VALID_LANG_CODES:
+            session["lang"] = q_lang
+        elif not session.get("lang"):
+            cookie_lang = (request.cookies.get("cropcare_lang") or "").strip().lower()
+            if cookie_lang in VALID_LANG_CODES:
+                session["lang"] = cookie_lang
+
         db_path = app.config.get("DATABASE_PATH")
         for d in (
             app.config.get("UPLOAD_FOLDER"),
@@ -166,8 +182,17 @@ def create_app(test_config=None):
     @app.context_processor
     def inject_global_context():
         user = _get_current_user()
+        lang = session.get("lang") or request.cookies.get("cropcare_lang") or "en"
+        if lang not in VALID_LANG_CODES:
+            lang = "en"
         return {
             "current_user": user,
+            "current_lang": lang,
+            "supported_languages": SUPPORTED_LANGUAGES,
+            "t": get_translator(lang),
+            "tr_term": lambda v: translate_term(v, lang),
+            "sev_banner": lambda cat, title, summary: get_localized_severity_banner(cat, lang, title, summary),
+            "js_i18n": get_js_i18n_bundle(lang),
             "model_status": get_model_status(),
             "supported_crops": app.config["SUPPORTED_CROPS"],
             "soil_types": SOIL_TYPES,
@@ -224,6 +249,22 @@ def create_app(test_config=None):
     # ------------------------------------------------------------------
     # Authentication & Dashboard Routing (Module 1)
     # ------------------------------------------------------------------
+
+    @app.route("/set-language/<lang_code>", methods=["GET", "POST"])
+    def set_language(lang_code):
+        code = (lang_code or "en").strip().lower()
+        if code not in VALID_LANG_CODES:
+            code = "en"
+        session["lang"] = code
+        target = request.form.get("next") or request.args.get("next") or request.referrer or url_for("index")
+        if not target.startswith("/"):
+            # Strip scheme/host if referrer was absolute same-origin URL
+            from urllib.parse import urlparse
+            parsed = urlparse(target)
+            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        resp = redirect(target)
+        resp.set_cookie("cropcare_lang", code, max_age=365 * 24 * 3600, samesite="Lax")
+        return resp
 
     @app.route("/")
     def index():

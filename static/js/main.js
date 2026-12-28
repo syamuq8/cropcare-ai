@@ -57,7 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const validTypes = ["image/jpeg", "image/png", "image/jpg"];
     const ext = file.name.split(".").pop().toLowerCase();
     if (!validTypes.includes(file.type) && !["jpg", "jpeg", "png"].includes(ext)) {
-      alert("Unsupported format. Please select a JPG, JPEG, or PNG leaf image.");
+      alert((window.CC_I18N && window.CC_I18N.unsupportedImgAlert) || "Unsupported format. Please select a JPG, JPEG, or PNG leaf image.");
       if (sourceInput) sourceInput.value = "";
       return false;
     }
@@ -173,8 +173,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (uploadForm && analyzeSubmitBtn) {
     uploadForm.addEventListener("submit", () => {
       analyzeSubmitBtn.disabled = true;
+      const busyMsg = (window.CC_I18N && window.CC_I18N.analyzingText) || "Analyzing Leaf & Calculating Severity...";
       analyzeSubmitBtn.innerHTML =
-        '<span class="spinner-border spinner-border-sm me-2"></span>Analyzing Leaf & Calculating Severity...';
+        `<span class="spinner-border spinner-border-sm me-2"></span>${busyMsg}`;
     });
   }
 

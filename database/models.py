@@ -682,7 +682,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     UPDATE scraped_fertilizers SET
                         product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
                         image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
-                        is_live = ?, scraped_at = ?
+                        description = ?, is_live = ?, scraped_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -694,6 +694,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         item["product_url"],
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                         existing["id"],
@@ -704,8 +705,8 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     """
                     INSERT INTO scraped_fertilizers (
                         fertilizer_key, product_title, npk_ratio, price, unit_label,
-                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        image_url, product_url, source_site, crop_tags, severity_tiers, description, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         fkey,
@@ -718,6 +719,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         site,
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                     ),
@@ -919,7 +921,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     UPDATE scraped_fertilizers SET
                         product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
                         image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
-                        is_live = ?, scraped_at = ?
+                        description = ?, is_live = ?, scraped_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -931,6 +933,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         item["product_url"],
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                         existing["id"],
@@ -941,8 +944,8 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     """
                     INSERT INTO scraped_fertilizers (
                         fertilizer_key, product_title, npk_ratio, price, unit_label,
-                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        image_url, product_url, source_site, crop_tags, severity_tiers, description, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         fkey,
@@ -955,6 +958,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         site,
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                     ),
@@ -1215,7 +1219,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     UPDATE scraped_fertilizers SET
                         product_title = ?, npk_ratio = ?, price = ?, unit_label = ?,
                         image_url = ?, product_url = ?, crop_tags = ?, severity_tiers = ?,
-                        is_live = ?, scraped_at = ?
+                        description = ?, is_live = ?, scraped_at = ?
                     WHERE id = ?
                     """,
                     (
@@ -1227,6 +1231,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         item["product_url"],
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                         existing["id"],
@@ -1237,8 +1242,8 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                     """
                     INSERT INTO scraped_fertilizers (
                         fertilizer_key, product_title, npk_ratio, price, unit_label,
-                        image_url, product_url, source_site, crop_tags, severity_tiers, is_live, scraped_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        image_url, product_url, source_site, crop_tags, severity_tiers, description, is_live, scraped_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         fkey,
@@ -1251,6 +1256,7 @@ def upsert_scraped_fertilizers(items, sync_catalog=True, db_path=None):
                         site,
                         item.get("crop_tags", "All Crops"),
                         item.get("severity_tiers", "R1,R2,R3,R4"),
+                        item.get("description", ""),
                         int(item.get("is_live", 1)),
                         item.get("scraped_at", ""),
                     ),

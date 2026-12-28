@@ -1,33 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Analysis History — CropCare AI{% endblock %}
-{% block page_title %}Plant Disease Analysis History{% endblock %}
-{% block page_subtitle %}Search Records, Filter by Crop or Disease &amp; Download Past Diagnostic PDFs{% endblock %}
+{% block title %}{{ t('history_title') }} — {{ t('app_name') }}{% endblock %}
+{% block page_title %}{{ t('history_title') }}{% endblock %}
+{% block page_subtitle %}{{ t('history_sub') }}{% endblock %}
 
 {% block content %}
 <!-- Filter Toolbar -->
 <div class="agri-card p-3 p-md-4 mb-4">
   <form method="GET" action="{{ url_for('analysis_history') }}" class="row g-2 align-items-end">
     <div class="col-md-4">
-      <label class="small fw-semibold">Search Farmer / Code / Village</label>
-      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="e.g. AGRI-..., Ramesh, Tomato">
+      <label class="small fw-semibold">{{ t('search_farmer_code_village') }}</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="{{ t('search_placeholder_hist') }}">
     </div>
     <div class="col-md-2">
-      <label class="small fw-semibold">Crop</label>
+      <label class="small fw-semibold">{{ t('crop') }}</label>
       <select name="crop" class="form-select form-select-sm">
-        <option value="">All Crops</option>
+        <option value="">{{ t('all_crops') }}</option>
         {% for c in crops %}
-        <option value="{{ c.name }}" {% if filters.crop == c.name %}selected{% endif %}>{{ c.name }}</option>
+        <option value="{{ c.name }}" {% if filters.crop == c.name %}selected{% endif %}>{{ tr_term(c.name) }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="col-md-2">
-      <label class="small fw-semibold">Disease</label>
-      <input type="text" name="disease" value="{{ filters.disease }}" class="form-control form-control-sm" placeholder="e.g. Blight">
+      <label class="small fw-semibold">{{ t('disease_label') }}</label>
+      <input type="text" name="disease" value="{{ filters.disease }}" class="form-control form-control-sm" placeholder="{{ t('disease_placeholder') }}">
     </div>
     <div class="col-md-2">
-      <label class="small fw-semibold">Severity</label>
+      <label class="small fw-semibold">{{ t('severity') }}</label>
       <select name="severity" class="form-select form-select-sm">
-        <option value="">All Tiers</option>
+        <option value="">{{ t('all_tiers') }}</option>
         <option value="R1" {% if filters.severity == 'R1' %}selected{% endif %}>R1 (0-25%)</option>
         <option value="R2" {% if filters.severity == 'R2' %}selected{% endif %}>R2 (25-50%)</option>
         <option value="R3" {% if filters.severity == 'R3' %}selected{% endif %}>R3 (50-75%)</option>
@@ -35,7 +35,7 @@
       </select>
     </div>
     <div class="col-md-2 d-flex gap-1">
-      <button type="submit" class="btn btn-sm btn-agri flex-grow-1"><i class="bi bi-funnel me-1"></i>Filter</button>
+      <button type="submit" class="btn btn-sm btn-agri flex-grow-1"><i class="bi bi-funnel me-1"></i>{{ t('filter') }}</button>
       <a href="{{ url_for('analysis_history') }}" class="btn btn-sm btn-outline-secondary" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
     </div>
   </form>
@@ -47,7 +47,7 @@
     <table class="table table-hover table-agri mb-0">
       <thead>
         <tr>
-          <th>Preview</th><th>Report Code</th><th>Farmer</th><th>Crop</th><th>Prediction</th><th>Severity</th><th>Date</th><th>Reports</th>
+          <th>{{ t('preview') }}</th><th>{{ t('report_code') }}</th><th>{{ t('farmer') }}</th><th>{{ t('crop') }}</th><th>{{ t('prediction') }}</th><th>{{ t('severity') }}</th><th>{{ t('date') }}</th><th>{{ t('reports_col') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -61,13 +61,13 @@
             <div class="fw-semibold">{{ r.farmer_name }}</div>
             <div class="small text-muted">{{ r.village }}, {{ r.district }}</div>
           </td>
-          <td>{{ r.selected_crop }}</td>
+          <td>{{ tr_term(r.selected_crop) }}</td>
           <td>
             {% if r.model_status == 'trained' and r.predicted_disease %}
-            <span class="fw-semibold">{{ r.predicted_disease }}</span>
-            <div class="small text-muted">{{ r.confidence_score }}% conf.</div>
+            <span class="fw-semibold">{{ tr_term(r.predicted_disease) }}</span>
+            <div class="small text-muted">{{ r.confidence_score }}% {{ t('conf_abbr') }}</div>
             {% else %}
-            <span class="badge bg-warning-subtle text-warning-emphasis">Model Untrained</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis">{{ t('model_untrained_badge') }}</span>
             {% endif %}
           </td>
           <td>
@@ -78,13 +78,13 @@
           <td class="small text-muted">{{ r.created_at }}</td>
           <td>
             <div class="d-flex gap-1">
-              <a href="{{ url_for('analysis_results', analysis_id=r.id) }}" class="btn btn-sm btn-outline-agri">View</a>
+              <a href="{{ url_for('analysis_results', analysis_id=r.id) }}" class="btn btn-sm btn-outline-agri">{{ t('view') }}</a>
               <a href="{{ url_for('download_report', analysis_id=r.id) }}" class="btn btn-sm btn-agri"><i class="bi bi-file-earmark-pdf"></i></a>
             </div>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-muted py-5">No analysis records match your filters.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-5">{{ t('no_history_match') }}</td></tr>
         {% endfor %}
       </tbody>
     </table>

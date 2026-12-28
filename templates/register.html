@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Register — CropCare AI{% endblock %}
+{% block title %}{{ t('register_title') }}{% endblock %}
 
 {% block auth_content %}
 <div class="auth-bg">
@@ -8,20 +8,28 @@
       <div>
         <div class="d-flex align-items-center gap-2 mb-4">
           <div class="brand-icon"><i class="bi bi-flower1"></i></div>
-          <span class="fw-bold fs-5">CropCare AI</span>
+          <span class="fw-bold fs-5">{{ t('app_name') }}</span>
         </div>
-        <h3 class="fw-bold mb-3">Create Your Account</h3>
-        <p class="small text-white-75">
-          Register as a Fertilizer Shop Owner to manage farmers, scan leaves, calculate severity, and issue bills — or register as a Farmer to track your crop diagnostics.
-        </p>
+        <h3 class="fw-bold mb-3">{{ t('create_account_heading') }}</h3>
+        <p class="small text-white-75">{{ t('register_subtitle') }}</p>
       </div>
       <div class="small text-white-50">
-        Already registered? <a href="{{ url_for('login') }}" class="text-white fw-semibold">Sign in here</a>
+        {{ t('already_have_account') }} <a href="{{ url_for('login') }}" class="text-white fw-semibold">{{ t('sign_in_here') }}</a>
       </div>
     </div>
 
     <div class="col-lg-8 p-4 p-md-5">
-      <h4 class="fw-bold text-success-emphasis mb-3">Account Registration</h4>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h4 class="fw-bold text-success-emphasis mb-0">{{ t('create_account_heading') }}</h4>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Language Switcher">
+          {% for lang in supported_languages %}
+          <a href="{{ url_for('set_language', lang_code=lang.code, next=url_for('register')) }}"
+             class="btn {% if current_lang == lang.code %}btn-agri{% else %}btn-outline-agri{% endif %}">
+            {{ lang.native }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -37,30 +45,30 @@
       <form method="POST" action="{{ url_for('register') }}">
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Account Role</label>
+            <label class="form-label fw-semibold">{{ t('account_role') }}</label>
             <select name="role" id="registerRoleSelect" class="form-select" required>
-              <option value="shop_owner">Fertilizer Shop Owner</option>
-              <option value="farmer">Farmer</option>
+              <option value="shop_owner">{{ t('role_shop_owner') }}</option>
+              <option value="farmer">{{ t('role_farmer') }}</option>
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Full Name</label>
+            <label class="form-label fw-semibold">{{ t('full_name') }}</label>
             <input type="text" name="full_name" class="form-control" required placeholder="e.g. Kiran Agro Enterprises">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Username</label>
+            <label class="form-label fw-semibold">{{ t('username') }}</label>
             <input type="text" name="username" class="form-control" required placeholder="unique_username">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Email Address</label>
+            <label class="form-label fw-semibold">{{ t('email') }}</label>
             <input type="email" name="email" class="form-control" required placeholder="name@example.com">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Mobile Number</label>
+            <label class="form-label fw-semibold">{{ t('phone') }}</label>
             <input type="text" name="phone" class="form-control" required placeholder="10-digit mobile">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Password (min 6 chars)</label>
+            <label class="form-label fw-semibold">{{ t('password') }}</label>
             <input type="password" name="password" class="form-control" minlength="6" required>
           </div>
         </div>
@@ -69,64 +77,64 @@
 
         <!-- Shop Owner Fields -->
         <div id="shopOwnerFields" class="row g-3">
-          <div class="col-12"><div class="small fw-bold text-success text-uppercase">Shop Profile Details</div></div>
+          <div class="col-12"><div class="small fw-bold text-success text-uppercase">{{ t('role_shop_owner') }}</div></div>
           <div class="col-md-6">
-            <label class="form-label">Shop Name</label>
+            <label class="form-label">{{ t('shop_name') }}</label>
             <input type="text" name="shop_name" class="form-control" placeholder="e.g. Sri Sai Fertilizer Kendra">
           </div>
           <div class="col-md-6">
-            <label class="form-label">Fertilizer License No.</label>
+            <label class="form-label">{{ t('license_no') }}</label>
             <input type="text" name="license_number" class="form-control" placeholder="Optional">
           </div>
           <div class="col-md-6">
-            <label class="form-label">District</label>
-            <input type="text" name="district" class="form-control" placeholder="District">
+            <label class="form-label">{{ t('district') }}</label>
+            <input type="text" name="district" class="form-control" placeholder="{{ t('district') }}">
           </div>
           <div class="col-md-6">
-            <label class="form-label">State</label>
-            <input type="text" name="state" class="form-control" placeholder="State">
+            <label class="form-label">{{ t('state') }}</label>
+            <input type="text" name="state" class="form-control" placeholder="{{ t('state') }}">
           </div>
         </div>
 
         <!-- Farmer Fields -->
         <div id="farmerFields" class="row g-3 d-none">
-          <div class="col-12"><div class="small fw-bold text-success text-uppercase">Farm Profile Details</div></div>
+          <div class="col-12"><div class="small fw-bold text-success text-uppercase">{{ t('role_farmer') }}</div></div>
           <div class="col-md-4">
-            <label class="form-label">Village</label>
-            <input type="text" name="village" class="form-control" placeholder="Village">
+            <label class="form-label">{{ t('village') }}</label>
+            <input type="text" name="village" class="form-control" placeholder="{{ t('village') }}">
           </div>
           <div class="col-md-4">
-            <label class="form-label">Primary Crop</label>
+            <label class="form-label">{{ t('primary_crop') }}</label>
             <select name="crop" class="form-select">
               {% for c in supported_crops %}
-              <option value="{{ c }}">{{ c }}</option>
+              <option value="{{ c }}">{{ tr_term(c) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label">Land Area (Acres)</label>
+            <label class="form-label">{{ t('land_area') }}</label>
             <input type="number" step="0.1" min="0.1" name="land_area" class="form-control" value="2.0">
           </div>
           <div class="col-md-6">
-            <label class="form-label">Soil Type</label>
+            <label class="form-label">{{ t('soil_type') }}</label>
             <select name="soil_type" class="form-select">
               {% for s in soil_types %}
-              <option value="{{ s }}">{{ s }}</option>
+              <option value="{{ s }}">{{ tr_term(s) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label">Growth Stage</label>
+            <label class="form-label">{{ t('growth_stage') }}</label>
             <select name="crop_growth_stage" class="form-select">
               {% for g in growth_stages %}
-              <option value="{{ g }}">{{ g }}</option>
+              <option value="{{ g }}">{{ tr_term(g) }}</option>
               {% endfor %}
             </select>
           </div>
         </div>
 
         <button type="submit" class="btn btn-agri w-100 mt-4 py-2">
-          <i class="bi bi-person-plus me-2"></i>Register Account
+          <i class="bi bi-person-plus me-2"></i>{{ t('create_account') }}
         </button>
       </form>
     </div>

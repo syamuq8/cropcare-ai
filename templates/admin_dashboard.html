@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Admin Dashboard — CropCare AI{% endblock %}
-{% block page_title %}Administrator Control Center{% endblock %}
-{% block page_subtitle %}Platform Analytics, Farmer Profiles, User Governance &amp; Catalog Management{% endblock %}
+{% block title %}{{ t('nav_admin_dashboard') }} — {{ t('app_name') }}{% endblock %}
+{% block page_title %}{{ t('admin_title') }}{% endblock %}
+{% block page_subtitle %}{{ t('admin_subtitle') }}{% endblock %}
 
 {% block content %}
 <!-- KPI Row: Clean 3x2 Responsive Grid -->
@@ -10,7 +10,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Total Farmers</div>
+          <div class="kpi-label">{{ t('total_farmers') }}</div>
           <div class="kpi-value mt-1">{{ analytics.total_farmers }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-people"></i></div>
@@ -21,7 +21,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Shop Owners</div>
+          <div class="kpi-label">{{ t('shop_owners') }}</div>
           <div class="kpi-value mt-1">{{ analytics.total_shop_owners }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-shop"></i></div>
@@ -32,7 +32,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Total Leaf Analyses</div>
+          <div class="kpi-label">{{ t('total_analyses') }}</div>
           <div class="kpi-value mt-1">{{ analytics.total_analyses }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-activity"></i></div>
@@ -43,7 +43,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Healthy Plants</div>
+          <div class="kpi-label">{{ t('healthy_plants') }}</div>
           <div class="kpi-value mt-1 text-success">{{ analytics.healthy_plants }}</div>
         </div>
         <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-shield-check"></i></div>
@@ -54,7 +54,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Diseased Plants</div>
+          <div class="kpi-label">{{ t('diseased_plants') }}</div>
           <div class="kpi-value mt-1 text-danger">{{ analytics.diseased_plants }}</div>
         </div>
         <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-bug"></i></div>
@@ -65,7 +65,7 @@
     <div class="agri-card kpi-card h-100">
       <div class="d-flex justify-content-between align-items-center">
         <div>
-          <div class="kpi-label">Shop Sales Revenue</div>
+          <div class="kpi-label">{{ t('shop_sales_rev') }}</div>
           <div class="kpi-value mt-1">₹{{ "%.0f"|format(analytics.total_sales_value) }}</div>
         </div>
         <div class="kpi-icon"><i class="bi bi-currency-rupee"></i></div>
@@ -80,9 +80,9 @@
     <div class="col-lg-8">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <span class="badge {% if model_status.is_trained %}bg-success{% else %}bg-warning text-dark{% endif %}">
-          {% if model_status.is_trained %}TRAINED MobileNetV2 MODEL{% else %}MODEL UNTRAINED{% endif %}
+          {% if model_status.is_trained %}{{ t('trained_model_badge') }}{% else %}{{ t('untrained_model_badge') }}{% endif %}
         </span>
-        <span class="small text-muted">Architecture: {{ model_status.architecture }} &bull; Classes: {{ model_status.num_classes }}</span>
+        <span class="small text-muted">{{ t('architecture_lbl') }}: {{ model_status.architecture }} &bull; {{ t('classes_lbl') }}: {{ model_status.num_classes }}</span>
       </div>
       {% if model_status.is_trained %}
       <p class="mb-0 small text-muted">
@@ -123,19 +123,19 @@
 <div class="row g-4 mb-4">
   <div class="col-lg-4">
     <div class="agri-card p-3 p-md-4 h-100 d-flex flex-column">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-pie-chart me-2"></i>Most Detected Diseases</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-pie-chart me-2"></i>{{ t('most_detected_diseases') }}</h6>
       <div class="chart-box flex-grow-1"><canvas id="adminDiseaseChart"></canvas></div>
     </div>
   </div>
   <div class="col-lg-4">
     <div class="agri-card p-3 p-md-4 h-100 d-flex flex-column">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bar-chart me-2"></i>Crop-wise Analysis</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-bar-chart me-2"></i>{{ t('crop_wise_analysis') }}</h6>
       <div class="chart-box flex-grow-1"><canvas id="adminCropChart"></canvas></div>
     </div>
   </div>
   <div class="col-lg-4">
     <div class="agri-card p-3 p-md-4 h-100 d-flex flex-column">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-thermometer-half me-2"></i>Severity Distribution (R1–R4)</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-thermometer-half me-2"></i>{{ t('severity_distribution') }}</h6>
       <div class="chart-box flex-grow-1"><canvas id="adminSeverityChart"></canvas></div>
     </div>
   </div>
@@ -146,32 +146,32 @@
   <ul class="nav nav-pills admin-tabs flex-wrap gap-2 mb-4" id="adminMgmtTabs" role="tablist">
     <li class="nav-item">
       <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-recent" type="button">
-        <i class="bi bi-clock-history"></i>Recent Activities
+        <i class="bi bi-clock-history"></i>{{ t('tab_recent') }}
       </button>
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-farmers" type="button">
-        <i class="bi bi-person-vcard"></i>Farmers &amp; Crops <span class="badge bg-white text-success border">{{ farmers|length }}</span>
+        <i class="bi bi-person-vcard"></i>{{ t('tab_farmers') }} <span class="badge bg-white text-success border">{{ farmers|length }}</span>
       </button>
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-users" type="button">
-        <i class="bi bi-people"></i>Users <span class="badge bg-white text-success border">{{ users|length }}</span>
+        <i class="bi bi-people"></i>{{ t('tab_users') }} <span class="badge bg-white text-success border">{{ users|length }}</span>
       </button>
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-crops" type="button">
-        <i class="bi bi-flower2"></i>Crops &amp; Diseases <span class="badge bg-white text-success border">{{ crops|length }}</span>
+        <i class="bi bi-flower2"></i>{{ t('tab_crops') }} <span class="badge bg-white text-success border">{{ crops|length }}</span>
       </button>
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fertilizers" type="button">
-        <i class="bi bi-bag-check"></i>Fertilizers &amp; Inventory <span class="badge bg-white text-success border">{{ inventory|length }}</span>
+        <i class="bi bi-bag-check"></i>{{ t('tab_fertilizers') }} <span class="badge bg-white text-success border">{{ inventory|length }}</span>
       </button>
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-recs" type="button">
-        <i class="bi bi-journal-check"></i>Recommendations <span class="badge bg-white text-success border">{{ recommendations|length }}</span>
+        <i class="bi bi-journal-check"></i>{{ t('tab_recs') }} <span class="badge bg-white text-success border">{{ recommendations|length }}</span>
       </button>
     </li>
   </ul>
@@ -181,22 +181,22 @@
     <div class="tab-pane fade show active" id="tab-recent">
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Recent Leaf Diagnostic Scans</h6>
-          <div class="small text-muted">Latest analyses performed across shops and farmers</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('recent_scans_title') }}</h6>
+          <div class="small text-muted">{{ t('recent_scans_sub') }}</div>
         </div>
-        <a href="{{ url_for('analysis_history') }}" class="btn btn-sm btn-outline-agri">View Full History</a>
+        <a href="{{ url_for('analysis_history') }}" class="btn btn-sm btn-outline-agri">{{ t('view_full_history') }}</a>
       </div>
       <div class="table-responsive">
         <table class="table table-hover table-agri align-middle mb-0">
           <thead>
             <tr>
-              <th>Code</th>
-              <th>Farmer</th>
-              <th>Crop</th>
-              <th>Disease / Status</th>
-              <th>Severity</th>
-              <th>Date</th>
-              <th class="text-end">Actions</th>
+              <th>{{ t('code_col') }}</th>
+              <th>{{ t('farmer') }}</th>
+              <th>{{ t('crop') }}</th>
+              <th>{{ t('disease_status_col') }}</th>
+              <th>{{ t('severity') }}</th>
+              <th>{{ t('date') }}</th>
+              <th class="text-end">{{ t('actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -204,17 +204,17 @@
             <tr>
               <td class="fw-semibold text-nowrap">{{ row.analysis_code }}</td>
               <td>{{ row.farmer_name }} <span class="text-muted small">({{ row.village }})</span></td>
-              <td>{{ row.selected_crop }}</td>
-              <td>{{ row.predicted_disease or 'Severity + Crop Advisory' }}</td>
+              <td>{{ tr_term(row.selected_crop) }}</td>
+              <td>{{ tr_term(row.predicted_disease or 'Severity + Crop Advisory') }}</td>
               <td><span class="badge-severity badge-{{ row.severity_category|lower }}">{{ row.severity_category }} ({{ row.severity_percentage }}%)</span></td>
               <td class="small text-muted text-nowrap">{{ row.created_at }}</td>
               <td class="text-end text-nowrap">
-                <a href="{{ url_for('analysis_results', analysis_id=row.id) }}" class="btn btn-sm btn-outline-agri">View</a>
+                <a href="{{ url_for('analysis_results', analysis_id=row.id) }}" class="btn btn-sm btn-outline-agri">{{ t('view') }}</a>
                 <a href="{{ url_for('download_report', analysis_id=row.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-pdf"></i></a>
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="7" class="text-center text-muted py-4">No leaf analyses recorded yet. Upload a leaf photo to populate analytics.</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-4">{{ t('no_analyses_recorded') }}</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -225,98 +225,98 @@
     <div class="tab-pane fade" id="tab-farmers">
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Farmer Profiles &amp; Crop Assignments</h6>
-          <div class="small text-muted">Edit farmer profiles, link login accounts, and assign crops for analysis</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('farmer_profiles_title') }}</h6>
+          <div class="small text-muted">{{ t('farmer_profiles_sub') }}</div>
         </div>
         <button class="btn btn-sm btn-agri" type="button" data-bs-toggle="collapse" data-bs-target="#addAdminFarmerPanel">
-          <i class="bi bi-person-plus me-1"></i>Register Farmer
+          <i class="bi bi-person-plus me-1"></i>{{ t('btn_register_farmer') }}
         </button>
       </div>
 
       <div class="collapse mb-4" id="addAdminFarmerPanel">
         <form method="post" action="{{ url_for('admin_create_farmer') }}" class="p-3 bg-light border rounded-3 row g-3">
           <div class="col-12 d-flex justify-content-between align-items-center">
-            <span class="small fw-bold text-success-emphasis">New Farmer Profile</span>
-            <span class="small text-muted">Link a farmer login so changes appear immediately in Farmer Portal</span>
+            <span class="small fw-bold text-success-emphasis">{{ t('new_farmer_profile') }}</span>
+            <span class="small text-muted">{{ t('link_farmer_hint') }}</span>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Farmer Name *</label>
-            <input type="text" name="farmer_name" class="form-control form-control-sm" placeholder="Full Name" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('farmer_name') }} *</label>
+            <input type="text" name="farmer_name" class="form-control form-control-sm" placeholder="{{ t('full_name') }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Mobile Number *</label>
-            <input type="text" name="mobile_number" class="form-control form-control-sm" placeholder="10-digit Mobile" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('mobile_number') }} *</label>
+            <input type="text" name="mobile_number" class="form-control form-control-sm" placeholder="{{ t('mobile_number') }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Linked Farmer Login</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('linked_login') }}</label>
             <select name="user_id" class="form-select form-select-sm">
-              <option value="">-- Optional --</option>
+              <option value="">-- {{ t('optional_word') }} --</option>
               {% for u in farmer_users %}
               <option value="{{ u.id }}">{{ u.full_name }} (@{{ u.username }})</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Village *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('village') }} *</label>
             <input type="text" name="village" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">District *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('district') }} *</label>
             <input type="text" name="district" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">State *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('state') }} *</label>
             <input type="text" name="state" class="form-control form-control-sm" value="Telangana" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Primary Crop *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('primary_crop') }} *</label>
             <select name="crop" class="form-select form-select-sm" required>
               {% for c in crops %}
-              <option value="{{ c.name }}">{{ c.name }}</option>
+              <option value="{{ c.name }}">{{ tr_term(c.name) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Land Area *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('land_area') }} *</label>
             <input type="number" step="0.1" min="0.1" name="land_area" class="form-control form-control-sm" value="2.0" required>
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Unit</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('unit') }}</label>
             <select name="land_unit" class="form-select form-select-sm">
-              <option value="Acres">Acres</option>
-              <option value="Hectares">Hectares</option>
+              <option value="Acres">{{ tr_term('Acres') }}</option>
+              <option value="Hectares">{{ tr_term('Hectares') }}</option>
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Soil Type</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('soil_type') }}</label>
             <select name="soil_type" class="form-select form-select-sm">
-              {% for s in soil_types %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+              {% for s in soil_types %}<option value="{{ s }}">{{ tr_term(s) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Growth Stage</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('growth_stage') }}</label>
             <select name="crop_growth_stage" class="form-select form-select-sm">
-              {% for g in growth_stages %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+              {% for g in growth_stages %}<option value="{{ g }}">{{ tr_term(g) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Nitrogen (N)</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('nitrogen') }}</label>
             <input type="number" step="0.1" name="soil_n" class="form-control form-control-sm" placeholder="kg/ha">
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Phosphorus (P)</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('phosphorus') }}</label>
             <input type="number" step="0.1" name="soil_p" class="form-control form-control-sm" placeholder="kg/ha">
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Potassium (K)</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('potassium') }}</label>
             <input type="number" step="0.1" name="soil_k" class="form-control form-control-sm" placeholder="kg/ha">
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Soil pH</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('soil_ph') }}</label>
             <input type="number" step="0.1" name="soil_ph" class="form-control form-control-sm" placeholder="pH">
           </div>
           <div class="col-md-4 d-flex align-items-end justify-content-end gap-2">
-            <button type="submit" class="btn btn-sm btn-agri w-100"><i class="bi bi-check-circle me-1"></i>Save Farmer Profile</button>
+            <button type="submit" class="btn btn-sm btn-agri w-100"><i class="bi bi-check-circle me-1"></i>{{ t('save_farmer_profile') }}</button>
           </div>
         </form>
       </div>
@@ -325,12 +325,12 @@
         <table class="table table-hover table-agri align-middle mb-0">
           <thead>
             <tr>
-              <th>Farmer</th>
-              <th>Location &amp; Login</th>
-              <th>Assigned Crops</th>
-              <th>Farm &amp; Soil</th>
-              <th>Scans</th>
-              <th class="text-end">Actions</th>
+              <th>{{ t('farmer') }}</th>
+              <th>{{ t('location_login_col') }}</th>
+              <th>{{ t('assigned_crops_col') }}</th>
+              <th>{{ t('farm_soil_col') }}</th>
+              <th>{{ t('scans') }}</th>
+              <th class="text-end">{{ t('actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -345,18 +345,18 @@
                 {% if f.linked_username %}
                 <span class="badge bg-info-subtle text-info-emphasis mt-1">@{{ f.linked_username }}</span>
                 {% else %}
-                <span class="badge bg-secondary-subtle text-secondary-emphasis mt-1">Unlinked</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis mt-1">{{ t('unlinked') }}</span>
                 {% endif %}
               </td>
               <td>
                 <div class="d-flex flex-wrap gap-1 align-items-center">
-                  <span class="badge bg-success">{{ f.crop }} (Primary)</span>
+                  <span class="badge bg-success">{{ tr_term(f.crop) }} ({{ t('primary_short') }})</span>
                   {% for fc in f.assigned_crops %}
                     {% if fc.crop_name != f.crop %}
                     <div class="d-inline-flex align-items-center bg-success-subtle text-success-emphasis rounded px-2 py-1 small fw-semibold gap-1">
-                      <span>{{ fc.crop_name }}</span>
+                      <span>{{ tr_term(fc.crop_name) }}</span>
                       <form method="post" action="{{ url_for('admin_remove_farmer_crop', farmer_id=f.id, farmer_crop_id=fc.id) }}" class="d-inline m-0 p-0">
-                        <button type="submit" class="btn-close" style="font-size:0.55rem;" title="Remove {{ fc.crop_name }}" aria-label="Remove {{ fc.crop_name }}"></button>
+                        <button type="submit" class="btn-close" style="font-size:0.55rem;" title="{{ t('btn_delete') }} {{ fc.crop_name }}" aria-label="{{ t('btn_delete') }} {{ fc.crop_name }}"></button>
                       </form>
                     </div>
                     {% endif %}
@@ -364,24 +364,24 @@
                 </div>
               </td>
               <td class="small">
-                <div>{{ f.land_area }} {{ f.land_unit }} &bull; {{ f.soil_type }}</div>
-                <div class="text-muted">{{ f.crop_growth_stage }}</div>
+                <div>{{ f.land_area }} {{ tr_term(f.land_unit) }} &bull; {{ tr_term(f.soil_type) }}</div>
+                <div class="text-muted">{{ tr_term(f.crop_growth_stage) }}</div>
               </td>
               <td><span class="badge bg-light text-dark border">{{ f.total_analyses }}</span></td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editAdminFarmerModal{{ f.id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit Profile
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit_profile') }}
                 </button>
                 <button type="button" class="btn btn-sm btn-agri" data-bs-toggle="modal" data-bs-target="#assignCropModal{{ f.id }}">
-                  <i class="bi bi-plus-circle me-1"></i>Add Crop
+                  <i class="bi bi-plus-circle me-1"></i>{{ t('btn_add_crop') }}
                 </button>
-                <a href="{{ url_for('upload_page', farmer_id=f.id, crop=f.crop) }}" class="btn btn-sm btn-outline-dark" title="Scan Leaf">
+                <a href="{{ url_for('upload_page', farmer_id=f.id, crop=f.crop) }}" class="btn btn-sm btn-outline-dark" title="{{ t('scan_leaf') }}">
                   <i class="bi bi-camera"></i>
                 </a>
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="6" class="text-center text-muted py-4">No farmers registered yet.</td></tr>
+            <tr><td colspan="6" class="text-center text-muted py-4">{{ t('no_farmers_registered') }}</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -392,46 +392,46 @@
     <div class="tab-pane fade" id="tab-users">
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Platform Users &amp; Roles</h6>
-          <div class="small text-muted">Create, edit details/roles, reset passwords, activate/deactivate, or remove accounts</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('platform_users_title') }}</h6>
+          <div class="small text-muted">{{ t('platform_users_sub') }}</div>
         </div>
         <button class="btn btn-sm btn-agri" type="button" data-bs-toggle="collapse" data-bs-target="#addAdminUserPanel">
-          <i class="bi bi-person-plus me-1"></i>Add User
+          <i class="bi bi-person-plus me-1"></i>{{ t('btn_add_user') }}
         </button>
       </div>
 
       <div class="collapse mb-4" id="addAdminUserPanel">
         <form method="POST" action="{{ url_for('admin_create_user') }}" class="p-3 bg-light border rounded-3 row g-3">
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Username *</label>
-            <input type="text" name="username" class="form-control form-control-sm" placeholder="Username" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('username') }} *</label>
+            <input type="text" name="username" class="form-control form-control-sm" placeholder="{{ t('username') }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Email *</label>
-            <input type="email" name="email" class="form-control form-control-sm" placeholder="Email" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('email') }} *</label>
+            <input type="email" name="email" class="form-control form-control-sm" placeholder="{{ t('email') }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Full Name *</label>
-            <input type="text" name="full_name" class="form-control form-control-sm" placeholder="Full Name" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('full_name') }} *</label>
+            <input type="text" name="full_name" class="form-control form-control-sm" placeholder="{{ t('full_name') }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Role *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('role_col') }} *</label>
             <select name="role" class="form-select form-select-sm">
-              <option value="shop_owner">Shop Owner</option>
-              <option value="farmer">Farmer</option>
-              <option value="admin">Admin</option>
+              <option value="shop_owner">{{ t('role_shop_owner') }}</option>
+              <option value="farmer">{{ t('role_farmer') }}</option>
+              <option value="admin">{{ t('role_admin') }}</option>
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Phone</label>
-            <input type="text" name="phone" class="form-control form-control-sm" placeholder="Optional phone">
+            <label class="form-label small fw-semibold mb-1">{{ t('phone') }}</label>
+            <input type="text" name="phone" class="form-control form-control-sm" placeholder="{{ t('optional_word') }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Password *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('password') }} *</label>
             <input type="password" name="password" class="form-control form-control-sm" placeholder="Min 6 characters" required>
           </div>
           <div class="col-md-3 d-flex align-items-end">
-            <button type="submit" class="btn btn-sm btn-agri w-100">Create User Account</button>
+            <button type="submit" class="btn btn-sm btn-agri w-100">{{ t('create_user_btn') }}</button>
           </div>
         </form>
       </div>
@@ -441,11 +441,11 @@
           <thead>
             <tr>
               <th>ID</th>
-              <th>Username &amp; Name</th>
-              <th>Role</th>
-              <th>Email &amp; Phone</th>
-              <th>Status</th>
-              <th class="text-end">Actions</th>
+              <th>{{ t('username_name_col') }}</th>
+              <th>{{ t('role_col') }}</th>
+              <th>{{ t('email_phone_col') }}</th>
+              <th>{{ t('status') }}</th>
+              <th class="text-end">{{ t('actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -456,22 +456,22 @@
                 <div class="fw-semibold">{{ u.username }}</div>
                 <div class="small text-muted">{{ u.full_name }}</div>
               </td>
-              <td><span class="badge bg-success-subtle text-success-emphasis text-uppercase">{{ u.role.replace('_', ' ') }}</span></td>
+              <td><span class="badge bg-success-subtle text-success-emphasis text-uppercase">{{ tr_term(u.role) }}</span></td>
               <td class="small">
                 <div>{{ u.email }}</div>
                 {% if u.phone %}<div class="text-muted">{{ u.phone }}</div>{% endif %}
               </td>
-              <td>{% if u.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+              <td>{% if u.is_active %}<span class="badge bg-success">{{ t('active') }}</span>{% else %}<span class="badge bg-secondary">{{ t('inactive') }}</span>{% endif %}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editUserModal{{ u.id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit') }}
                 </button>
                 <form method="POST" action="{{ url_for('admin_toggle_user', user_id=u.id) }}" class="d-inline">
                   <button class="btn btn-sm btn-outline-secondary" type="submit" {% if u.id == current_user.id %}disabled{% endif %}>
-                    {{ 'Deactivate' if u.is_active else 'Activate' }}
+                    {{ t('deactivate_btn') if u.is_active else t('activate_btn') }}
                   </button>
                 </form>
-                <form method="POST" action="{{ url_for('admin_delete_user', user_id=u.id) }}" class="d-inline" onsubmit="return confirm('Delete user {{ u.username }}?');">
+                <form method="POST" action="{{ url_for('admin_delete_user', user_id=u.id) }}" class="d-inline" onsubmit="return confirm('{{ t('btn_delete') }} {{ u.username }}?');">
                   <button class="btn btn-sm btn-outline-danger" type="submit" {% if u.id == current_user.id %}disabled{% endif %}><i class="bi bi-trash"></i></button>
                 </form>
               </td>
@@ -487,30 +487,30 @@
       <!-- Supported Crops Section -->
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Supported Crops Catalog ({{ crops|length }})</h6>
-          <div class="small text-muted">Add, edit, or remove crops used across diagnostics &amp; farmer profiles</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('supported_crops_title') }} ({{ crops|length }})</h6>
+          <div class="small text-muted">{{ t('supported_crops_sub') }}</div>
         </div>
         <button class="btn btn-sm btn-agri" type="button" data-bs-toggle="collapse" data-bs-target="#addCropPanel">
-          <i class="bi bi-plus-circle me-1"></i>Add Crop
+          <i class="bi bi-plus-circle me-1"></i>{{ t('btn_add_crop') }}
         </button>
       </div>
 
       <div class="collapse mb-3" id="addCropPanel">
         <form method="POST" action="{{ url_for('admin_create_crop') }}" class="p-3 bg-light border rounded-3 row g-3">
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Crop Name *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('crop_name_lbl') }} *</label>
             <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. Chilli" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Scientific Name</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('scientific_name_lbl') }}</label>
             <input type="text" name="scientific_name" class="form-control form-control-sm" placeholder="e.g. Capsicum annuum">
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Typical Growth Stages</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('typical_stages_lbl') }}</label>
             <input type="text" name="typical_stages" class="form-control form-control-sm" value="Seedling,Vegetative,Flowering,Maturity">
           </div>
           <div class="col-md-2 d-flex align-items-end">
-            <button class="btn btn-sm btn-agri w-100" type="submit">Save Crop</button>
+            <button class="btn btn-sm btn-agri w-100" type="submit">{{ t('save_crop_btn') }}</button>
           </div>
         </form>
       </div>
@@ -518,19 +518,19 @@
       <div class="table-responsive mb-4">
         <table class="table table-sm table-hover table-agri align-middle mb-0">
           <thead>
-            <tr><th>Crop Name</th><th>Scientific Name</th><th>Growth Stages</th><th class="text-end">Actions</th></tr>
+            <tr><th>{{ t('crop_name_lbl') }}</th><th>{{ t('scientific_name_lbl') }}</th><th>{{ t('growth_stages_col') }}</th><th class="text-end">{{ t('actions') }}</th></tr>
           </thead>
           <tbody>
             {% for c in crops %}
             <tr>
-              <td class="fw-semibold">{{ c.name }}</td>
+              <td class="fw-semibold">{{ tr_term(c.name) }}</td>
               <td class="small text-muted fst-italic">{{ c.scientific_name or '-' }}</td>
               <td class="small">{{ c.typical_stages }}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editCropModal{{ c.id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit') }}
                 </button>
-                <form method="POST" action="{{ url_for('admin_delete_crop', crop_id=c.id) }}" class="d-inline" onsubmit="return confirm('Delete crop {{ c.name }}?');">
+                <form method="POST" action="{{ url_for('admin_delete_crop', crop_id=c.id) }}" class="d-inline" onsubmit="return confirm('{{ t('btn_delete') }} {{ c.name }}?');">
                   <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
                 </form>
               </td>
@@ -543,40 +543,40 @@
       <!-- Registered Diseases Section -->
       <div class="admin-section-bar mt-4">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Registered Crop Diseases ({{ diseases|length }})</h6>
-          <div class="small text-muted">Pathogens mapped to crops &amp; CNN class keys</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('registered_diseases_title') }} ({{ diseases|length }})</h6>
+          <div class="small text-muted">{{ t('registered_diseases_sub') }}</div>
         </div>
         <button class="btn btn-sm btn-outline-agri" type="button" data-bs-toggle="collapse" data-bs-target="#addDiseasePanel">
-          <i class="bi bi-plus-circle me-1"></i>Add Disease
+          <i class="bi bi-plus-circle me-1"></i>{{ t('btn_add_disease') }}
         </button>
       </div>
 
       <div class="collapse mb-3" id="addDiseasePanel">
         <form method="POST" action="{{ url_for('admin_create_disease') }}" class="p-3 bg-light border rounded-3 row g-3">
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Crop *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('crop') }} *</label>
             <select name="crop_id" class="form-select form-select-sm" required>
-              {% for c in crops %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+              {% for c in crops %}<option value="{{ c.id }}">{{ tr_term(c.name) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Disease Name *</label>
-            <input type="text" name="name" class="form-control form-control-sm" placeholder="Disease Name" required>
+            <label class="form-label small fw-semibold mb-1">{{ t('disease_name_lbl') }} *</label>
+            <input type="text" name="name" class="form-control form-control-sm" placeholder="{{ t('disease_name_lbl') }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">CNN Class Key *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('cnn_class_key_lbl') }} *</label>
             <input type="text" name="class_key" class="form-control form-control-sm" placeholder="Tomato___Spot" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Pathogen Type *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('pathogen_type_lbl') }} *</label>
             <input type="text" name="pathogen_type" class="form-control form-control-sm" placeholder="Fungal / Bacterial / Viral" required>
           </div>
           <div class="col-md-10">
-            <label class="form-label small fw-semibold mb-1">Key Symptoms</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('key_symptoms_lbl') }}</label>
             <input type="text" name="symptoms" class="form-control form-control-sm" placeholder="Visible leaf spots, lesions, yellowing...">
           </div>
           <div class="col-md-2 d-flex align-items-end">
-            <button class="btn btn-sm btn-agri w-100" type="submit">Save Disease</button>
+            <button class="btn btn-sm btn-agri w-100" type="submit">{{ t('save_disease_btn') }}</button>
           </div>
         </form>
       </div>
@@ -584,21 +584,21 @@
       <div class="table-responsive" style="max-height:360px;">
         <table class="table table-sm table-hover table-agri align-middle mb-0">
           <thead>
-            <tr><th>Crop</th><th>Disease</th><th>Pathogen</th><th>Class Key</th><th>Status</th><th class="text-end">Actions</th></tr>
+            <tr><th>{{ t('crop') }}</th><th>{{ t('disease_label') }}</th><th>{{ t('pathogen_type_lbl') }}</th><th>{{ t('cnn_class_key_lbl') }}</th><th>{{ t('status') }}</th><th class="text-end">{{ t('actions') }}</th></tr>
           </thead>
           <tbody>
             {% for d in diseases %}
             <tr>
-              <td class="fw-semibold">{{ d.crop_name }}</td>
-              <td>{{ d.name }}</td>
+              <td class="fw-semibold">{{ tr_term(d.crop_name) }}</td>
+              <td>{{ tr_term(d.name) }}</td>
               <td>{{ d.pathogen_type }}</td>
               <td class="small"><code>{{ d.class_key }}</code></td>
-              <td>{% if d.is_healthy %}<span class="badge bg-success-subtle text-success">Healthy</span>{% else %}<span class="badge bg-warning-subtle text-warning-emphasis">Disease</span>{% endif %}</td>
+              <td>{% if d.is_healthy %}<span class="badge bg-success-subtle text-success">{{ t('healthy_badge') }}</span>{% else %}<span class="badge bg-warning-subtle text-warning-emphasis">{{ t('disease_badge') }}</span>{% endif %}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editDiseaseModal{{ d.id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit') }}
                 </button>
-                <form method="POST" action="{{ url_for('admin_delete_disease', disease_id=d.id) }}" class="d-inline" onsubmit="return confirm('Delete disease {{ d.name }}?');">
+                <form method="POST" action="{{ url_for('admin_delete_disease', disease_id=d.id) }}" class="d-inline" onsubmit="return confirm('{{ t('btn_delete') }} {{ d.name }}?');">
                   <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
                 </form>
               </td>
@@ -613,15 +613,15 @@
     <div class="tab-pane fade" id="tab-fertilizers">
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Fertilizers, Web-Scraped Prices &amp; Inventory</h6>
-          <div class="small text-muted">Edit product specs, stock, prices, and image URLs or scrape live agricultural marketplaces</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('fert_inv_title') }}</h6>
+          <div class="small text-muted">{{ t('fert_inv_sub') }}</div>
         </div>
         <div class="d-flex flex-wrap gap-2">
           <form method="POST" action="{{ url_for('fertilizers_scrape_refresh') }}" class="m-0">
             <input type="hidden" name="next" value="admin">
-            <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-globe2 me-1"></i>Refresh Scraped Prices</button>
+            <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-globe2 me-1"></i>{{ t('btn_refresh_scraped') }}</button>
           </form>
-          <a href="{{ url_for('fertilizer_management') }}" class="btn btn-sm btn-agri">Open Full Shop &amp; Billing Manager</a>
+          <a href="{{ url_for('fertilizer_management') }}" class="btn btn-sm btn-agri">{{ t('open_shop_manager') }}</a>
         </div>
       </div>
 
@@ -629,12 +629,12 @@
         <table class="table table-hover table-agri align-middle mb-0">
           <thead>
             <tr>
-              <th>Fertilizer</th>
-              <th>Category &amp; NPK</th>
-              <th>Source Website</th>
-              <th>Stock</th>
-              <th>Selling Price</th>
-              <th class="text-end">Actions</th>
+              <th>{{ t('fertilizer_col') }}</th>
+              <th>{{ t('category_npk') }}</th>
+              <th>{{ t('source_website_col') }}</th>
+              <th>{{ t('stock_word') }}</th>
+              <th>{{ t('selling_price') }}</th>
+              <th class="text-end">{{ t('actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -649,12 +649,12 @@
                        style="width:40px;height:40px;object-fit:contain;flex-shrink:0;">
                   <div>
                     <div class="fw-semibold">{{ inv.name }}</div>
-                    <div class="small text-muted">{{ inv.formulation }}</div>
+                    <div class="small text-muted">{{ tr_term(inv.formulation) }}</div>
                   </div>
                 </div>
               </td>
               <td>
-                <div>{{ inv.category }}</div>
+                <div>{{ tr_term(inv.category) }}</div>
                 <code class="small">{{ inv.npk_ratio }}</code>
               </td>
               <td class="small">{{ inv.source_site or inv.shop_name or 'Shop Catalog' }}</td>
@@ -662,9 +662,9 @@
               <td class="fw-bold text-success">₹{{ "%.2f"|format(inv.selling_price) }}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editAdminFertModal{{ inv.fertilizer_id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit') }}
                 </button>
-                <form method="POST" action="{{ url_for('fertilizer_remove', fertilizer_id=inv.fertilizer_id) }}" class="d-inline" onsubmit="return confirm('Delete fertilizer {{ inv.name }}?');">
+                <form method="POST" action="{{ url_for('fertilizer_remove', fertilizer_id=inv.fertilizer_id) }}" class="d-inline" onsubmit="return confirm('{{ t('btn_delete') }} {{ inv.name }}?');">
                   <input type="hidden" name="next" value="admin">
                   <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
                 </form>
@@ -680,39 +680,39 @@
     <div class="tab-pane fade" id="tab-recs">
       <div class="admin-section-bar">
         <div>
-          <h6 class="fw-bold text-success-emphasis mb-0">Agronomic Recommendation Rules ({{ recommendations|length }})</h6>
-          <div class="small text-muted">Curated nutrient &amp; disease-control guidelines mapped to severity tiers</div>
+          <h6 class="fw-bold text-success-emphasis mb-0">{{ t('rec_rules_title') }} ({{ recommendations|length }})</h6>
+          <div class="small text-muted">{{ t('rec_rules_sub') }}</div>
         </div>
         <button class="btn btn-sm btn-agri" type="button" data-bs-toggle="collapse" data-bs-target="#addRecPanel">
-          <i class="bi bi-plus-circle me-1"></i>Add Rule
+          <i class="bi bi-plus-circle me-1"></i>{{ t('btn_add_rule') }}
         </button>
       </div>
 
       <div class="collapse mb-4" id="addRecPanel">
         <form method="POST" action="{{ url_for('admin_create_recommendation') }}" class="p-3 bg-light border rounded-3 row g-3">
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Crop</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('crop') }}</label>
             <select name="crop_id" class="form-select form-select-sm">
-              {% for c in crops %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+              {% for c in crops %}<option value="{{ c.id }}">{{ tr_term(c.name) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Disease</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('disease_label') }}</label>
             <select name="disease_id" class="form-select form-select-sm">
-              {% for d in diseases %}<option value="{{ d.id }}">{{ d.crop_name }} — {{ d.name }}</option>{% endfor %}
+              {% for d in diseases %}<option value="{{ d.id }}">{{ tr_term(d.crop_name) }} — {{ tr_term(d.name) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Recommended Fertilizer</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('recommended_fert_lbl') }}</label>
             <select name="fertilizer_id" class="form-select form-select-sm">
-              <option value="">None (Containment Only)</option>
+              <option value="">{{ t('none_containment') }}</option>
               {% for f in fertilizers %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Severity Tier</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('severity_tier_lbl') }}</label>
             <select name="severity_category" class="form-select form-select-sm">
-              <option value="ALL">All Severities</option>
+              <option value="ALL">{{ t('all_severities') }}</option>
               <option value="R1">R1 (0–25%)</option>
               <option value="R2">R2 (25–50%)</option>
               <option value="R3">R3 (50–75%)</option>
@@ -720,31 +720,31 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold mb-1">Nutrient Rationale *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('agronomic_rationale') }} *</label>
             <input type="text" name="nutrient_rationale" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold mb-1">Application Guidance *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('application_guidance') }} *</label>
             <input type="text" name="application_guidance" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Quantity Note *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('quantity_note_lbl') }} *</label>
             <input type="text" name="recommended_quantity_note" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Disease Management Advice *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('disease_control_advice') }} *</label>
             <input type="text" name="disease_management_advice" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold mb-1">Safety Precautions *</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('safety_precautions_lbl') }} *</label>
             <input type="text" name="safety_precautions" class="form-control form-control-sm" required>
           </div>
           <div class="col-md-9">
-            <label class="form-label small fw-semibold mb-1">Verified Reference Source</label>
+            <label class="form-label small fw-semibold mb-1">{{ t('verified_ref_lbl') }}</label>
             <input type="text" name="source_reference" class="form-control form-control-sm" value="ICAR / State Agricultural University">
           </div>
           <div class="col-md-3 d-flex align-items-end">
-            <button type="submit" class="btn btn-sm btn-agri w-100">Save Rule</button>
+            <button type="submit" class="btn btn-sm btn-agri w-100">{{ t('save_rule_btn') }}</button>
           </div>
         </form>
       </div>
@@ -752,21 +752,21 @@
       <div class="table-responsive" style="max-height:360px;">
         <table class="table table-sm table-hover table-agri align-middle mb-0">
           <thead>
-            <tr><th>Crop</th><th>Disease</th><th>Severity</th><th>Fertilizer</th><th>Reference</th><th class="text-end">Actions</th></tr>
+            <tr><th>{{ t('crop') }}</th><th>{{ t('disease_label') }}</th><th>{{ t('severity') }}</th><th>{{ t('fertilizer_col') }}</th><th>{{ t('verified_reference') }}</th><th class="text-end">{{ t('actions') }}</th></tr>
           </thead>
           <tbody>
             {% for r in recommendations %}
             <tr>
-              <td class="fw-semibold">{{ r.crop_name or 'All' }}</td>
-              <td>{{ r.disease_name or 'All' }}</td>
+              <td class="fw-semibold">{{ tr_term(r.crop_name) or 'All' }}</td>
+              <td>{{ tr_term(r.disease_name) or 'All' }}</td>
               <td><span class="badge bg-success-subtle text-success">{{ r.severity_category }}</span></td>
               <td>{{ r.fertilizer_name or 'None' }}</td>
               <td class="small text-muted">{{ r.source_reference }}</td>
               <td class="text-end text-nowrap">
                 <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#editRecModal{{ r.id }}">
-                  <i class="bi bi-pencil-square me-1"></i>Edit
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('btn_edit') }}
                 </button>
-                <form method="POST" action="{{ url_for('admin_delete_recommendation', rec_id=r.id) }}" class="d-inline" onsubmit="return confirm('Delete this recommendation rule?');">
+                <form method="POST" action="{{ url_for('admin_delete_recommendation', rec_id=r.id) }}" class="d-inline" onsubmit="return confirm('{{ t('btn_delete') }}?');">
                   <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
                 </form>
               </td>
@@ -789,85 +789,85 @@
     <div class="modal-content">
       <form method="post" action="{{ url_for('admin_update_farmer', farmer_id=f.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit Farmer Profile &mdash; {{ f.farmer_name }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_farmer_profile_title') }} &mdash; {{ f.farmer_name }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Farmer Name *</label>
+            <label class="form-label small fw-semibold">{{ t('farmer_name') }} *</label>
             <input type="text" name="farmer_name" class="form-control" value="{{ f.farmer_name }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Mobile Number *</label>
+            <label class="form-label small fw-semibold">{{ t('mobile_number') }} *</label>
             <input type="text" name="mobile_number" class="form-control" value="{{ f.mobile_number }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Village *</label>
+            <label class="form-label small fw-semibold">{{ t('village') }} *</label>
             <input type="text" name="village" class="form-control" value="{{ f.village }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">District *</label>
+            <label class="form-label small fw-semibold">{{ t('district') }} *</label>
             <input type="text" name="district" class="form-control" value="{{ f.district }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">State *</label>
+            <label class="form-label small fw-semibold">{{ t('state') }} *</label>
             <input type="text" name="state" class="form-control" value="{{ f.state }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Primary Crop *</label>
+            <label class="form-label small fw-semibold">{{ t('primary_crop') }} *</label>
             <select name="crop" class="form-select" required>
               {% set crop_names = crops | map(attribute='name') | list %}
               {% if f.crop not in crop_names %}
-              <option value="{{ f.crop }}" selected>{{ f.crop }}</option>
+              <option value="{{ f.crop }}" selected>{{ tr_term(f.crop) }}</option>
               {% endif %}
               {% for c in crops %}
-              <option value="{{ c.name }}" {% if f.crop == c.name %}selected{% endif %}>{{ c.name }}</option>
+              <option value="{{ c.name }}" {% if f.crop == c.name %}selected{% endif %}>{{ tr_term(c.name) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Land Area *</label>
+            <label class="form-label small fw-semibold">{{ t('land_area') }} *</label>
             <input type="number" step="0.1" min="0.1" name="land_area" class="form-control" value="{{ f.land_area }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Unit</label>
+            <label class="form-label small fw-semibold">{{ t('unit') }}</label>
             <select name="land_unit" class="form-select">
-              <option value="Acres" {% if f.land_unit == 'Acres' %}selected{% endif %}>Acres</option>
-              <option value="Hectares" {% if f.land_unit == 'Hectares' %}selected{% endif %}>Hectares</option>
+              <option value="Acres" {% if f.land_unit == 'Acres' %}selected{% endif %}>{{ tr_term('Acres') }}</option>
+              <option value="Hectares" {% if f.land_unit == 'Hectares' %}selected{% endif %}>{{ tr_term('Hectares') }}</option>
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Soil Type</label>
+            <label class="form-label small fw-semibold">{{ t('soil_type') }}</label>
             <select name="soil_type" class="form-select">
-              {% for s in soil_types %}<option value="{{ s }}" {% if f.soil_type == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+              {% for s in soil_types %}<option value="{{ s }}" {% if f.soil_type == s %}selected{% endif %}>{{ tr_term(s) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Crop Growth Stage</label>
+            <label class="form-label small fw-semibold">{{ t('growth_stage') }}</label>
             <select name="crop_growth_stage" class="form-select">
-              {% for g in growth_stages %}<option value="{{ g }}" {% if f.crop_growth_stage == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
+              {% for g in growth_stages %}<option value="{{ g }}" {% if f.crop_growth_stage == g %}selected{% endif %}>{{ tr_term(g) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Nitrogen (N)</label>
+            <label class="form-label small fw-semibold">{{ t('nitrogen') }}</label>
             <input type="number" step="0.1" name="soil_n" class="form-control" value="{{ f.soil_n if f.soil_n is not none else '' }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Phosphorus (P)</label>
+            <label class="form-label small fw-semibold">{{ t('phosphorus') }}</label>
             <input type="number" step="0.1" name="soil_p" class="form-control" value="{{ f.soil_p if f.soil_p is not none else '' }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Potassium (K)</label>
+            <label class="form-label small fw-semibold">{{ t('potassium') }}</label>
             <input type="number" step="0.1" name="soil_k" class="form-control" value="{{ f.soil_k if f.soil_k is not none else '' }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Soil pH</label>
+            <label class="form-label small fw-semibold">{{ t('soil_ph') }}</label>
             <input type="number" step="0.1" name="soil_ph" class="form-control" value="{{ f.soil_ph if f.soil_ph is not none else '' }}">
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Linked Farmer Login Account</label>
+            <label class="form-label small fw-semibold">{{ t('linked_login') }}</label>
             <select name="user_id" class="form-select">
-              <option value="">-- Unlinked --</option>
+              <option value="">-- {{ t('unlinked') }} --</option>
               {% for u in farmer_users %}
               <option value="{{ u.id }}" {% if f.user_id == u.id %}selected{% endif %}>{{ u.full_name }} (@{{ u.username }})</option>
               {% endfor %}
@@ -875,8 +875,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri"><i class="bi bi-save me-1"></i>Save Profile Changes</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri"><i class="bi bi-save me-1"></i>{{ t('save_changes') }}</button>
         </div>
       </form>
     </div>
@@ -888,52 +888,52 @@
     <div class="modal-content">
       <form method="post" action="{{ url_for('admin_assign_crop_to_farmer', farmer_id=f.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Add Crop for Analysis &mdash; {{ f.farmer_name }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('add_crop_for_analysis_title') }} &mdash; {{ f.farmer_name }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-12">
-            <label class="form-label small fw-semibold">Choose Existing Crop</label>
+            <label class="form-label small fw-semibold">{{ t('choose_existing_crop') }}</label>
             <select name="crop_name" class="form-select">
-              <option value="">-- Select from Crop Catalog --</option>
-              {% for c in crops %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+              <option value="">{{ t('select_catalog_crop') }}</option>
+              {% for c in crops %}<option value="{{ c.name }}">{{ tr_term(c.name) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Or Enter a New Crop Name</label>
-            <input type="text" name="new_crop_name" class="form-control" placeholder="e.g. Chilli, Cotton, Groundnut">
+            <label class="form-label small fw-semibold">{{ t('or_enter_new_crop') }}</label>
+            <input type="text" name="new_crop_name" class="form-control" placeholder="{{ t('custom_crop_placeholder') }}">
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Area ({{ f.land_unit }})</label>
+            <label class="form-label small fw-semibold">{{ t('area_lbl') }} ({{ tr_term(f.land_unit) }})</label>
             <input type="number" step="0.1" min="0.1" name="land_area" class="form-control" value="{{ f.land_area }}">
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Soil Type</label>
+            <label class="form-label small fw-semibold">{{ t('soil_type') }}</label>
             <select name="soil_type" class="form-select">
-              {% for s in soil_types %}<option value="{{ s }}" {% if f.soil_type == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+              {% for s in soil_types %}<option value="{{ s }}" {% if f.soil_type == s %}selected{% endif %}>{{ tr_term(s) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Growth Stage</label>
+            <label class="form-label small fw-semibold">{{ t('growth_stage') }}</label>
             <select name="crop_growth_stage" class="form-select">
-              {% for g in growth_stages %}<option value="{{ g }}" {% if f.crop_growth_stage == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
+              {% for g in growth_stages %}<option value="{{ g }}" {% if f.crop_growth_stage == g %}selected{% endif %}>{{ tr_term(g) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Notes / Observation</label>
-            <input type="text" name="notes" class="form-control" placeholder="e.g. Leaf spot observed in north plot">
+            <label class="form-label small fw-semibold">{{ t('notes_obs_lbl') }}</label>
+            <input type="text" name="notes" class="form-control" placeholder="{{ t('notes_obs_lbl') }}">
           </div>
           <div class="col-12">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="make_primary" value="1" id="makePrimary{{ f.id }}">
-              <label class="form-check-label small" for="makePrimary{{ f.id }}">Set as farmer's primary crop as well</label>
+              <label class="form-check-label small" for="makePrimary{{ f.id }}">{{ t('set_primary_crop_chk') }}</label>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" name="action" value="save" class="btn btn-outline-success">Save to Farmer</button>
-          <button type="submit" name="action" value="analyze" class="btn btn-agri"><i class="bi bi-camera me-1"></i>Save &amp; Analyze</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" name="action" value="save" class="btn btn-outline-success">{{ t('save_to_farmer') }}</button>
+          <button type="submit" name="action" value="analyze" class="btn btn-agri"><i class="bi bi-camera me-1"></i>{{ t('save_and_analyze') }}</button>
         </div>
       </form>
     </div>
@@ -947,47 +947,47 @@
     <div class="modal-content">
       <form method="POST" action="{{ url_for('admin_update_user', user_id=u.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit User &mdash; @{{ u.username }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_user_title') }} &mdash; @{{ u.username }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Full Name *</label>
+            <label class="form-label small fw-semibold">{{ t('full_name') }} *</label>
             <input type="text" name="full_name" class="form-control" value="{{ u.full_name }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Phone</label>
+            <label class="form-label small fw-semibold">{{ t('phone') }}</label>
             <input type="text" name="phone" class="form-control" value="{{ u.phone or '' }}">
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Email *</label>
+            <label class="form-label small fw-semibold">{{ t('email') }} *</label>
             <input type="email" name="email" class="form-control" value="{{ u.email }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Role</label>
+            <label class="form-label small fw-semibold">{{ t('role_col') }}</label>
             <select name="role" class="form-select" {% if u.id == current_user.id %}disabled{% endif %}>
-              <option value="shop_owner" {% if u.role == 'shop_owner' %}selected{% endif %}>Shop Owner</option>
-              <option value="farmer" {% if u.role == 'farmer' %}selected{% endif %}>Farmer</option>
-              <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Admin</option>
+              <option value="shop_owner" {% if u.role == 'shop_owner' %}selected{% endif %}>{{ t('role_shop_owner') }}</option>
+              <option value="farmer" {% if u.role == 'farmer' %}selected{% endif %}>{{ t('role_farmer') }}</option>
+              <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>{{ t('role_admin') }}</option>
             </select>
             {% if u.id == current_user.id %}<input type="hidden" name="role" value="{{ u.role }}">{% endif %}
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Account Status</label>
+            <label class="form-label small fw-semibold">{{ t('account_status_lbl') }}</label>
             <select name="is_active" class="form-select" {% if u.id == current_user.id %}disabled{% endif %}>
-              <option value="1" {% if u.is_active %}selected{% endif %}>Active</option>
-              <option value="0" {% if not u.is_active %}selected{% endif %}>Inactive</option>
+              <option value="1" {% if u.is_active %}selected{% endif %}>{{ t('active') }}</option>
+              <option value="0" {% if not u.is_active %}selected{% endif %}>{{ t('inactive') }}</option>
             </select>
             {% if u.id == current_user.id %}<input type="hidden" name="is_active" value="1">{% endif %}
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Reset Password (Optional)</label>
+            <label class="form-label small fw-semibold">{{ t('reset_password_lbl') }}</label>
             <input type="password" name="new_password" class="form-control" placeholder="Leave blank to keep existing password">
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri"><i class="bi bi-save me-1"></i>Update User</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri"><i class="bi bi-save me-1"></i>{{ t('btn_update') }}</button>
         </div>
       </form>
     </div>
@@ -1001,30 +1001,30 @@
     <div class="modal-content">
       <form method="POST" action="{{ url_for('admin_update_crop', crop_id=c.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit Crop &mdash; {{ c.name }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_crop_title') }} &mdash; {{ tr_term(c.name) }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Crop Name *</label>
+            <label class="form-label small fw-semibold">{{ t('crop_name_lbl') }} *</label>
             <input type="text" name="name" class="form-control" value="{{ c.name }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Scientific Name</label>
+            <label class="form-label small fw-semibold">{{ t('scientific_name_lbl') }}</label>
             <input type="text" name="scientific_name" class="form-control" value="{{ c.scientific_name or '' }}">
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Typical Growth Stages *</label>
+            <label class="form-label small fw-semibold">{{ t('typical_stages_lbl') }} *</label>
             <input type="text" name="typical_stages" class="form-control" value="{{ c.typical_stages }}" required>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Description</label>
+            <label class="form-label small fw-semibold">{{ t('description_lbl') }}</label>
             <textarea name="description" class="form-control" rows="2">{{ c.description or '' }}</textarea>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri">Save Crop</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri">{{ t('save_crop_btn') }}</button>
         </div>
       </form>
     </div>
@@ -1038,48 +1038,48 @@
     <div class="modal-content">
       <form method="POST" action="{{ url_for('admin_update_disease', disease_id=d.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit Disease &mdash; {{ d.name }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_disease_title') }} &mdash; {{ tr_term(d.name) }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Crop *</label>
+            <label class="form-label small fw-semibold">{{ t('crop') }} *</label>
             <select name="crop_id" class="form-select" required>
               {% for c in crops %}
-              <option value="{{ c.id }}" {% if c.id == d.crop_id %}selected{% endif %}>{{ c.name }}</option>
+              <option value="{{ c.id }}" {% if c.id == d.crop_id %}selected{% endif %}>{{ tr_term(c.name) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Disease Name *</label>
+            <label class="form-label small fw-semibold">{{ t('disease_name_lbl') }} *</label>
             <input type="text" name="name" class="form-control" value="{{ d.name }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">CNN Class Key *</label>
+            <label class="form-label small fw-semibold">{{ t('cnn_class_key_lbl') }} *</label>
             <input type="text" name="class_key" class="form-control" value="{{ d.class_key }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Pathogen Type *</label>
+            <label class="form-label small fw-semibold">{{ t('pathogen_type_lbl') }} *</label>
             <input type="text" name="pathogen_type" class="form-control" value="{{ d.pathogen_type }}" required>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Symptoms</label>
+            <label class="form-label small fw-semibold">{{ t('symptoms_lbl') }}</label>
             <textarea name="symptoms" class="form-control" rows="2">{{ d.symptoms or '' }}</textarea>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Prevention Guidance</label>
+            <label class="form-label small fw-semibold">{{ t('prevention_guidance_lbl') }}</label>
             <textarea name="prevention_guidance" class="form-control" rows="2">{{ d.prevention_guidance or '' }}</textarea>
           </div>
           <div class="col-12">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="is_healthy" value="1" id="isHealthyDis{{ d.id }}" {% if d.is_healthy %}checked{% endif %}>
-              <label class="form-check-label small" for="isHealthyDis{{ d.id }}">Mark as healthy foliage class</label>
+              <label class="form-check-label small" for="isHealthyDis{{ d.id }}">{{ t('mark_healthy_chk') }}</label>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri">Save Disease</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri">{{ t('save_disease_btn') }}</button>
         </div>
       </form>
     </div>
@@ -1094,54 +1094,54 @@
       <form method="POST" action="{{ url_for('admin_update_fertilizer', fertilizer_id=inv.fertilizer_id) }}">
         <input type="hidden" name="shop_owner_id" value="{{ inv.shop_owner_id or '' }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit Fertilizer &mdash; {{ inv.name }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_fert_heading') }} &mdash; {{ inv.name }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Fertilizer Name *</label>
+            <label class="form-label small fw-semibold">{{ t('fertilizer_name') }} *</label>
             <input type="text" name="name" class="form-control" value="{{ inv.name }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Category *</label>
+            <label class="form-label small fw-semibold">{{ t('category') }} *</label>
             <input type="text" name="category" class="form-control" value="{{ inv.category }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">NPK Ratio *</label>
+            <label class="form-label small fw-semibold">{{ t('npk_ratio') }} *</label>
             <input type="text" name="npk_ratio" class="form-control" value="{{ inv.npk_ratio }}" required>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Nutrients *</label>
+            <label class="form-label small fw-semibold">{{ t('nutrients_short') }} *</label>
             <input type="text" name="nutrients" class="form-control" value="{{ inv.nutrients }}" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Formulation</label>
+            <label class="form-label small fw-semibold">{{ t('formulation') }}</label>
             <input type="text" name="formulation" class="form-control" value="{{ inv.formulation }}">
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Unit</label>
+            <label class="form-label small fw-semibold">{{ t('unit') }}</label>
             <input type="text" name="unit" class="form-control" value="{{ inv.unit }}">
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Base Price (₹) *</label>
+            <label class="form-label small fw-semibold">{{ t('base_price') }} (₹) *</label>
             <input type="number" step="0.5" name="unit_price" class="form-control" value="{{ inv.unit_price }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Shop Stock Qty</label>
+            <label class="form-label small fw-semibold">{{ t('stock_qty') }}</label>
             <input type="number" step="0.5" name="stock_quantity" class="form-control" value="{{ inv.stock_quantity }}">
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Selling Price (₹)</label>
+            <label class="form-label small fw-semibold">{{ t('selling_price') }} (₹)</label>
             <input type="number" step="0.5" name="selling_price" class="form-control" value="{{ inv.selling_price }}">
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Product Image URL</label>
+            <label class="form-label small fw-semibold">{{ t('image_url') }}</label>
             <input type="text" name="image_url" class="form-control" value="{{ inv.image_url or '' }}">
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri">Save Fertilizer</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri">{{ t('save_fertilizer_btn') }}</button>
         </div>
       </form>
     </div>
@@ -1155,39 +1155,39 @@
     <div class="modal-content">
       <form method="POST" action="{{ url_for('admin_update_recommendation', rec_id=r.id) }}">
         <div class="modal-header">
-          <h5 class="modal-title fw-bold text-success-emphasis">Edit Recommendation Rule #{{ r.id }}</h5>
+          <h5 class="modal-title fw-bold text-success-emphasis">{{ t('edit_rule_title') }} #{{ r.id }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body row g-3">
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Crop</label>
+            <label class="form-label small fw-semibold">{{ t('crop') }}</label>
             <select name="crop_id" class="form-select">
-              <option value="">All Crops</option>
+              <option value="">{{ t('all_crops') }}</option>
               {% for c in crops %}
-              <option value="{{ c.id }}" {% if c.id == r.crop_id %}selected{% endif %}>{{ c.name }}</option>
+              <option value="{{ c.id }}" {% if c.id == r.crop_id %}selected{% endif %}>{{ tr_term(c.name) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Disease</label>
+            <label class="form-label small fw-semibold">{{ t('disease_label') }}</label>
             <select name="disease_id" class="form-select">
-              <option value="">All Diseases</option>
+              <option value="">{{ t('all_diseases') }}</option>
               {% for d in diseases %}
-              <option value="{{ d.id }}" {% if d.id == r.disease_id %}selected{% endif %}>{{ d.crop_name }} — {{ d.name }}</option>
+              <option value="{{ d.id }}" {% if d.id == r.disease_id %}selected{% endif %}>{{ tr_term(d.crop_name) }} — {{ tr_term(d.name) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Fertilizer</label>
+            <label class="form-label small fw-semibold">{{ t('fertilizer_col') }}</label>
             <select name="fertilizer_id" class="form-select">
-              <option value="">None (Containment Only)</option>
+              <option value="">{{ t('none_containment') }}</option>
               {% for f in fertilizers %}
               <option value="{{ f.id }}" {% if f.id == r.fertilizer_id %}selected{% endif %}>{{ f.name }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-semibold">Severity Tier</label>
+            <label class="form-label small fw-semibold">{{ t('severity_tier_lbl') }}</label>
             <select name="severity_category" class="form-select">
               {% for sev in ['ALL', 'R1', 'R2', 'R3', 'R4'] %}
               <option value="{{ sev }}" {% if sev == r.severity_category %}selected{% endif %}>{{ sev }}</option>
@@ -1195,33 +1195,33 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Nutrient Rationale *</label>
+            <label class="form-label small fw-semibold">{{ t('agronomic_rationale') }} *</label>
             <textarea name="nutrient_rationale" class="form-control" rows="2" required>{{ r.nutrient_rationale }}</textarea>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Application Guidance *</label>
+            <label class="form-label small fw-semibold">{{ t('application_guidance') }} *</label>
             <textarea name="application_guidance" class="form-control" rows="2" required>{{ r.application_guidance }}</textarea>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Quantity Note *</label>
+            <label class="form-label small fw-semibold">{{ t('quantity_note_lbl') }} *</label>
             <input type="text" name="recommended_quantity_note" class="form-control" value="{{ r.recommended_quantity_note }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Disease Management *</label>
+            <label class="form-label small fw-semibold">{{ t('disease_control_advice') }} *</label>
             <input type="text" name="disease_management_advice" class="form-control" value="{{ r.disease_management_advice }}" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label small fw-semibold">Safety Precautions *</label>
+            <label class="form-label small fw-semibold">{{ t('safety_precautions_lbl') }} *</label>
             <input type="text" name="safety_precautions" class="form-control" value="{{ r.safety_precautions }}" required>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Reference Source *</label>
+            <label class="form-label small fw-semibold">{{ t('verified_ref_lbl') }} *</label>
             <input type="text" name="source_reference" class="form-control" value="{{ r.source_reference }}" required>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-agri">Save Rule</button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-agri">{{ t('save_rule_btn') }}</button>
         </div>
       </form>
     </div>
@@ -1233,7 +1233,7 @@
 {% block scripts %}
 <script>
   const analyticsData = {{ analytics | tojson }};
-  const diseaseLabels = analyticsData.most_detected_diseases.length ? analyticsData.most_detected_diseases.map(d => d.disease) : ['No Analyses Yet'];
+  const diseaseLabels = analyticsData.most_detected_diseases.length ? analyticsData.most_detected_diseases.map(d => d.disease) : ['—'];
   const diseaseCounts = analyticsData.most_detected_diseases.length ? analyticsData.most_detected_diseases.map(d => d.count) : [0];
 
   new Chart(document.getElementById('adminDiseaseChart'), {
@@ -1249,14 +1249,14 @@
     }
   });
 
-  const cropLabels = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.crop) : ['Tomato', 'Paddy/Rice', 'Maize', 'Banana'];
-  const cropCounts = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.count) : [0, 0, 0, 0];
+  const cropLabels = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.crop) : [{{ tr_term('Tomato')|tojson }}, {{ tr_term('Paddy/Rice')|tojson }}, {{ tr_term('Maize')|tojson }}, {{ tr_term('Banana')|tojson }}, {{ tr_term('Cotton')|tojson }}];
+  const cropCounts = analyticsData.crop_wise_analysis.length ? analyticsData.crop_wise_analysis.map(c => c.count) : [0, 0, 0, 0, 0];
 
   new Chart(document.getElementById('adminCropChart'), {
     type: 'bar',
     data: {
       labels: cropLabels,
-      datasets: [{ label: 'Analyses', data: cropCounts, backgroundColor: '#2e7d32', borderRadius: 8 }]
+      datasets: [{ label: window.CC_I18N.analysesLabel || 'Analyses', data: cropCounts, backgroundColor: '#2e7d32', borderRadius: 8 }]
     },
     options: {
       responsive: true,
@@ -1271,7 +1271,7 @@
     type: 'bar',
     data: {
       labels: ['R1 (0-25%)', 'R2 (25-50%)', 'R3 (50-75%)', 'R4 (>75%)'],
-      datasets: [{ label: 'Cases', data: sevOrder.map(k => sevMap[k] || 0), backgroundColor: ['#22c55e', '#f59e0b', '#f97316', '#dc2626'], borderRadius: 8 }]
+      datasets: [{ label: window.CC_I18N.casesLabel || 'Cases', data: sevOrder.map(k => sevMap[k] || 0), backgroundColor: ['#22c55e', '#f59e0b', '#f97316', '#dc2626'], borderRadius: 8 }]
     },
     options: {
       responsive: true,

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Leaf Upload &amp; Scan — CropCare AI{% endblock %}
-{% block page_title %}Leaf Image Upload &amp; Diagnostic Pipeline{% endblock %}
-{% block page_subtitle %}OpenCV Preprocessing, MobileNetV2 Disease Detection &amp; R1–R4 Severity Estimation{% endblock %}
+{% block title %}{{ t('nav_leaf_scan') }} — {{ t('app_name') }}{% endblock %}
+{% block page_title %}{{ t('upload_title') }}{% endblock %}
+{% block page_subtitle %}{{ t('upload_sub') }}{% endblock %}
 
 {% block content %}
 <div class="row g-4">
@@ -10,18 +10,18 @@
       <form id="analyzeLeafForm" method="POST" action="{{ url_for('analyze_leaf') }}" enctype="multipart/form-data">
         <div class="row g-3 mb-4">
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Select Farmer *</label>
+            <label class="form-label fw-semibold">{{ t('select_farmer') }} *</label>
             <div class="input-group">
               <select name="farmer_id" id="farmerSelect" class="form-select" required>
-                <option value="">-- Choose Farmer --</option>
+                <option value="">{{ t('choose_farmer') }}</option>
                 {% for f in farmers %}
                 <option value="{{ f.id }}" data-crop="{{ f.crop }}" {% if selected_farmer_id == f.id %}selected{% endif %}>
-                  {{ f.farmer_name }} — {{ f.village }} ({{ f.crop }})
+                  {{ f.farmer_name }} — {{ f.village }} ({{ tr_term(f.crop) }})
                 </option>
                 {% endfor %}
               </select>
               {% if current_user.role in ('shop_owner', 'admin') %}
-              <button type="button" class="btn btn-outline-agri" data-bs-toggle="modal" data-bs-target="#quickFarmerModal" title="Quick Register Farmer">
+              <button type="button" class="btn btn-outline-agri" data-bs-toggle="modal" data-bs-target="#quickFarmerModal" title="{{ t('register_new_farmer') }}">
                 <i class="bi bi-person-plus"></i>
               </button>
               {% endif %}
@@ -29,19 +29,19 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Crop Type (Catalog or Any Custom Crop) *</label>
+            <label class="form-label fw-semibold">{{ t('crop_type_label') }} *</label>
             <select name="crop" id="cropSelect" class="form-select" data-preselected="{{ selected_crop or '' }}" required>
               {% set crop_names = crops | map(attribute='name') | list %}
               {% if selected_crop and selected_crop not in crop_names %}
-              <option value="{{ selected_crop }}" selected>{{ selected_crop }}</option>
+              <option value="{{ selected_crop }}" selected>{{ tr_term(selected_crop) }}</option>
               {% endif %}
               {% for c in crops %}
-              <option value="{{ c.name }}" {% if selected_crop == c.name %}selected{% endif %}>{{ c.name }}</option>
+              <option value="{{ c.name }}" {% if selected_crop == c.name %}selected{% endif %}>{{ tr_term(c.name) }}</option>
               {% endfor %}
-              <option value="__custom__">+ Other / Any Crop Type (Enter Custom Name)</option>
+              <option value="__custom__">{{ t('custom_crop_opt') }}</option>
             </select>
             <div id="customCropWrapper" class="mt-2 d-none">
-              <input type="text" id="customCropInput" name="custom_crop" class="form-control form-control-sm" placeholder="Enter any crop name (e.g. Chilli, Cotton, Potato, Wheat, Mango)">
+              <input type="text" id="customCropInput" name="custom_crop" class="form-control form-control-sm" placeholder="{{ t('custom_crop_placeholder') }}">
             </div>
           </div>
         </div>
@@ -52,14 +52,14 @@
           <input type="file" id="leafCameraInput" accept="image/jpeg,image/png" capture="environment" class="d-none">
 
           <div class="mb-2"><i class="bi bi-cloud-arrow-up-fill text-success" style="font-size: 2.75rem;"></i></div>
-          <h5 class="fw-bold text-success-emphasis mb-1">Drag &amp; Drop Plant Leaf Image Here</h5>
-          <p class="small text-muted mb-3">Accepted formats: <strong>JPG, JPEG, PNG</strong> (up to 10 MB, min 64×64 px)</p>
+          <h5 class="fw-bold text-success-emphasis mb-1">{{ t('drag_drop_heading') }}</h5>
+          <p class="small text-muted mb-3">{{ t('accepted_formats') }}</p>
           <div class="d-flex flex-wrap justify-content-center gap-2">
             <button type="button" class="btn btn-agri btn-sm" onclick="document.getElementById('leafImageInput').click()">
-              <i class="bi bi-folder2-open me-1"></i>Browse Files
+              <i class="bi bi-folder2-open me-1"></i>{{ t('browse_files') }}
             </button>
             <button type="button" id="cameraCaptureBtn" class="btn btn-outline-agri btn-sm">
-              <i class="bi bi-camera-fill me-1"></i>Mobile Camera Capture
+              <i class="bi bi-camera-fill me-1"></i>{{ t('mobile_camera') }}
             </button>
           </div>
         </div>
@@ -67,7 +67,7 @@
         <!-- Live Image Preview -->
         <div id="imagePreviewContainer" class="d-none mb-4">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small fw-bold text-success-emphasis"><i class="bi bi-eye me-1"></i>Selected Leaf Preview</span>
+            <span class="small fw-bold text-success-emphasis"><i class="bi bi-eye me-1"></i>{{ t('selected_preview') }}</span>
             <span id="fileMetaBadge" class="badge bg-success-subtle text-success-emphasis"></span>
           </div>
           <div class="preview-frame">
@@ -77,39 +77,36 @@
 
         <div class="p-3 bg-light border rounded-3 small mb-3">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="fw-bold text-success-emphasis"><i class="bi bi-flower1 me-1"></i>Any Crop &amp; Disease Mode</span>
+            <span class="fw-bold text-success-emphasis"><i class="bi bi-flower1 me-1"></i>{{ t('any_crop_mode') }}</span>
             {% if not model_status.is_trained %}
-            <span class="badge bg-warning text-dark">CNN Untrained &bull; OpenCV + Symptom Rules Active</span>
+            <span class="badge bg-warning text-dark">{{ t('status_untrained') }} &bull; OpenCV</span>
             {% else %}
-            <span class="badge bg-success">MobileNetV2 CNN + OpenCV Symptom Active</span>
+            <span class="badge bg-success">{{ t('model_trained_badge') }}</span>
             {% endif %}
           </div>
-          <p class="text-muted mb-2">
-            OpenCV leaf segmentation, visual symptom morphology (chlorosis, necrosis, rust, powdery mildew), and R1–R4 fertilizer advisory work on <strong>any plant crop</strong>.
-            Optionally select a catalog condition or type <strong>any custom disease/symptom</strong> below:
-          </p>
+          <p class="text-muted mb-2">{{ t('any_crop_mode_desc') }}</p>
           <div class="row g-2">
             <div class="col-md-6">
               <select name="manual_disease_observation" class="form-select form-select-sm">
-                <option value="">-- Auto-Analyze via CNN + OpenCV Symptom Profile --</option>
+                <option value="">{{ t('auto_analyze_opt') }}</option>
                 {% for d in diseases %}
-                <option value="{{ d.name }}">{{ d.crop_name }} — {{ d.name }} ({{ d.pathogen_type }})</option>
+                <option value="{{ d.name }}">{{ tr_term(d.crop_name) }} — {{ tr_term(d.name) }} ({{ d.pathogen_type }})</option>
                 {% endfor %}
               </select>
             </div>
             <div class="col-md-6">
-              <input type="text" name="custom_disease_observation" class="form-control form-control-sm" placeholder="Or enter ANY disease (e.g. Powdery Mildew, Anthracnose, Wheat Rust)">
+              <input type="text" name="custom_disease_observation" class="form-control form-control-sm" placeholder="{{ t('custom_disease_placeholder') }}">
             </div>
           </div>
         </div>
 
         <div class="mb-3">
-          <label class="form-label fw-semibold small">Shop Counter / Field Notes (Optional)</label>
-          <textarea name="notes" class="form-control" rows="2" placeholder="e.g. Symptoms observed on lower canopy after heavy rainfall..."></textarea>
+          <label class="form-label fw-semibold small">{{ t('shop_notes_label') }}</label>
+          <textarea name="notes" class="form-control" rows="2"></textarea>
         </div>
 
         <button id="analyzeSubmitBtn" type="submit" class="btn btn-agri btn-lg w-100">
-          <i class="bi bi-cpu me-2"></i>Run Preprocessing, Disease Detection &amp; Severity Analysis
+          <i class="bi bi-cpu me-2"></i>{{ t('run_analysis_btn') }}
         </button>
       </form>
     </div>
@@ -118,42 +115,42 @@
   <!-- Right Column: Pipeline Guide & Model Status -->
   <div class="col-lg-4">
     <div class="agri-card p-4 mb-4">
-      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-diagram-3 me-2"></i>Analysis Pipeline</h6>
+      <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-diagram-3 me-2"></i>{{ t('analysis_pipeline') }}</h6>
       <div class="d-flex flex-column gap-3 small">
         <div class="d-flex gap-2">
           <span class="badge bg-success rounded-pill align-self-start">1</span>
-          <div><strong>Validation &amp; Preprocessing:</strong> Resolution check, resize, Gaussian + bilateral noise reduction, LAB CLAHE enhancement, RGB &amp; grayscale conversion.</div>
+          <div>{{ t('step_1') }}</div>
         </div>
         <div class="d-flex gap-2">
           <span class="badge bg-success rounded-pill align-self-start">2</span>
-          <div><strong>MobileNetV2 Classification:</strong> Identifies crop health status and disease class when trained model weights exist.</div>
+          <div>{{ t('step_2') }}</div>
         </div>
         <div class="d-flex gap-2">
           <span class="badge bg-success rounded-pill align-self-start">3</span>
-          <div><strong>OpenCV Severity Segmentation:</strong> Isolates leaf contour and diseased lesions to calculate <code>(Infected / Total) × 100</code> across R1–R4.</div>
+          <div>{{ t('step_3') }}</div>
         </div>
         <div class="d-flex gap-2">
           <span class="badge bg-success rounded-pill align-self-start">4</span>
-          <div><strong>Verified Advisory &amp; PDF:</strong> Separates disease control from justified shop fertilizer products and builds a downloadable PDF.</div>
+          <div>{{ t('step_4') }}</div>
         </div>
       </div>
     </div>
 
     <div class="agri-card p-4">
-      <h6 class="fw-bold text-success-emphasis mb-2"><i class="bi bi-cpu-fill me-2"></i>AI Model Status</h6>
+      <h6 class="fw-bold text-success-emphasis mb-2"><i class="bi bi-cpu-fill me-2"></i>{{ t('ai_model_status') }}</h6>
       {% if model_status.is_trained %}
-      <span class="badge bg-success mb-2">Trained &amp; Ready</span>
+      <span class="badge bg-success mb-2">{{ t('status_trained') }}</span>
       <p class="small text-muted mb-0">
-        MobileNetV2 model active across {{ model_status.num_classes }} classes.
-        Test Accuracy: <strong>{{ (model_status.metrics.test_accuracy * 100)|round(2) }}%</strong>.
+        {{ model_status.architecture }} ({{ model_status.num_classes }}).
+        <strong>{{ (model_status.metrics.test_accuracy * 100)|round(2) }}%</strong>
       </p>
       {% else %}
-      <span class="badge bg-warning text-dark mb-2">Untrained Model</span>
+      <span class="badge bg-warning text-dark mb-2">{{ t('model_untrained_badge') }}</span>
       <p class="small text-muted mb-2">
-        Dataset images detected — Train: {{ dataset_info.train.total_images }}, Val: {{ dataset_info.validation.total_images }}, Test: {{ dataset_info.test.total_images }}.
+        Train: {{ dataset_info.train.total_images }}, Val: {{ dataset_info.validation.total_images }}, Test: {{ dataset_info.test.total_images }}.
       </p>
       <div class="small bg-light p-2 rounded border">
-        Run <code>python -m disease_detection.dataset_setup</code> for dataset setup &amp; training steps.
+        <code>python -m disease_detection.dataset_setup</code>
       </div>
       {% endif %}
     </div>
@@ -166,40 +163,40 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <form id="quickFarmerForm" method="POST" action="{{ url_for('farmer_create') }}">
-        <div class="modal-header bg-success-subtle">
-          <h6 class="modal-title fw-bold text-success-emphasis">Quick Register Walk-In Farmer</h6>
+        <div class="modal-header">
+          <h6 class="modal-title fw-bold text-success-emphasis">{{ t('register_new_farmer') }}</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body row g-2">
           <div id="quickFarmerError" class="alert alert-danger small d-none"></div>
-          <div class="col-6"><label class="small fw-semibold">Farmer Name *</label><input name="farmer_name" class="form-control form-control-sm" required></div>
-          <div class="col-6"><label class="small fw-semibold">Mobile *</label><input name="mobile_number" class="form-control form-control-sm" required></div>
-          <div class="col-4"><label class="small fw-semibold">Village *</label><input name="village" class="form-control form-control-sm" required></div>
-          <div class="col-4"><label class="small fw-semibold">District *</label><input name="district" class="form-control form-control-sm" required></div>
-          <div class="col-4"><label class="small fw-semibold">State *</label><input name="state" class="form-control form-control-sm" value="Andhra Pradesh" required></div>
+          <div class="col-6"><label class="small fw-semibold">{{ t('farmer_name') }} *</label><input name="farmer_name" class="form-control form-control-sm" required></div>
+          <div class="col-6"><label class="small fw-semibold">{{ t('mobile_number') }} *</label><input name="mobile_number" class="form-control form-control-sm" required></div>
+          <div class="col-4"><label class="small fw-semibold">{{ t('village') }} *</label><input name="village" class="form-control form-control-sm" required></div>
+          <div class="col-4"><label class="small fw-semibold">{{ t('district') }} *</label><input name="district" class="form-control form-control-sm" required></div>
+          <div class="col-4"><label class="small fw-semibold">{{ t('state') }} *</label><input name="state" class="form-control form-control-sm" value="Andhra Pradesh" required></div>
           <div class="col-6">
-            <label class="small fw-semibold">Crop *</label>
+            <label class="small fw-semibold">{{ t('crop') }} *</label>
             <select name="crop" class="form-select form-select-sm" required>
-              {% for c in crops %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+              {% for c in crops %}<option value="{{ c.name }}">{{ tr_term(c.name) }}</option>{% endfor %}
             </select>
           </div>
-          <div class="col-6"><label class="small fw-semibold">Land Area (Acres) *</label><input type="number" step="0.1" min="0.1" name="land_area" class="form-control form-control-sm" value="2.0" required></div>
+          <div class="col-6"><label class="small fw-semibold">{{ t('land_area') }} *</label><input type="number" step="0.1" min="0.1" name="land_area" class="form-control form-control-sm" value="2.0" required></div>
           <div class="col-6">
-            <label class="small fw-semibold">Soil Type *</label>
+            <label class="small fw-semibold">{{ t('soil_type') }} *</label>
             <select name="soil_type" class="form-select form-select-sm" required>
-              {% for s in soil_types %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+              {% for s in soil_types %}<option value="{{ s }}">{{ tr_term(s) }}</option>{% endfor %}
             </select>
           </div>
           <div class="col-6">
-            <label class="small fw-semibold">Growth Stage *</label>
+            <label class="small fw-semibold">{{ t('growth_stage') }} *</label>
             <select name="crop_growth_stage" class="form-select form-select-sm" required>
-              {% for g in growth_stages %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+              {% for g in growth_stages %}<option value="{{ g }}">{{ tr_term(g) }}</option>{% endfor %}
             </select>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-sm btn-agri">Save &amp; Select Farmer</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">{{ t('btn_cancel') }}</button>
+          <button type="submit" class="btn btn-sm btn-agri">{{ t('btn_save') }}</button>
         </div>
       </form>
     </div>
