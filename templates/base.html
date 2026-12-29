@@ -43,15 +43,21 @@
 </div>
 
 {% if current_user %}
+<div class="cc-sidebar-backdrop d-lg-none" id="ccSidebarBackdrop" aria-hidden="true"></div>
 <div class="app-wrapper">
   <!-- Sidebar -->
   <aside class="sidebar" id="appSidebar">
-    <div class="sidebar-brand">
-      <div class="brand-icon"><i class="bi bi-flower1"></i></div>
-      <div>
-        <div class="fw-bold fs-6 lh-sm">{{ t('app_name') }}</div>
-        <div class="small text-white-50" style="font-size:0.74rem;">{{ t('brand_tagline') }}</div>
+    <div class="sidebar-brand justify-content-between">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="brand-icon"><i class="bi bi-flower1"></i></div>
+        <div class="min-w-0">
+          <div class="fw-bold fs-6 lh-sm text-truncate">{{ t('app_name') }}</div>
+          <div class="small text-white-50 text-truncate" style="font-size:0.74rem;">{{ t('brand_tagline') }}</div>
+        </div>
       </div>
+      <button type="button" class="btn btn-sm btn-outline-light d-lg-none py-0 px-2" id="sidebarCloseBtn" aria-label="Close menu">
+        <i class="bi bi-x-lg"></i>
+      </button>
     </div>
 
     <nav class="sidebar-nav">
@@ -122,24 +128,24 @@
   <!-- Main Content -->
   <div class="main-content">
     <header class="topbar">
-      <div class="d-flex align-items-center gap-3">
-        <button class="btn btn-outline-agri d-lg-none" id="sidebarToggleBtn" type="button">
+      <div class="d-flex align-items-center gap-2 gap-md-3 min-w-0 flex-grow-1">
+        <button class="btn btn-outline-agri flex-shrink-0 d-lg-none" id="sidebarToggleBtn" type="button" aria-label="Open navigation">
           <i class="bi bi-list"></i>
         </button>
-        <div>
-          <h1 class="h5 fw-bold mb-0 text-success-emphasis">{% block page_title %}Dashboard{% endblock %}</h1>
-          <div class="small text-muted">{% block page_subtitle %}AI Plant Disease Detection &amp; Severity Analysis{% endblock %}</div>
+        <div class="cc-topbar-title-wrap">
+          <h1 class="h5 fw-bold mb-0 text-success-emphasis text-truncate">{% block page_title %}Dashboard{% endblock %}</h1>
+          <div class="small text-muted cc-topbar-sub">{% block page_subtitle %}AI Plant Disease Detection &amp; Severity Analysis{% endblock %}</div>
         </div>
       </div>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="cc-topbar-actions">
         <span id="ccInlineSwitchSpinner" class="badge bg-success-subtle text-success-emphasis d-none align-items-center gap-2 px-2 py-1">
           <span class="cc-mini-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-          <span>{{ t('loading_section') }}</span>
+          <span class="d-none d-sm-inline">{{ t('loading_section') }}</span>
         </span>
         <div class="dropdown">
           <button class="btn btn-outline-agri btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="bi bi-translate me-1"></i>{% for lang in supported_languages %}{% if current_lang == lang.code %}{{ lang.native }}{% endif %}{% endfor %}
+            <i class="bi bi-translate me-1"></i><span class="d-none d-sm-inline">{% for lang in supported_languages %}{% if current_lang == lang.code %}{{ lang.native }}{% endif %}{% endfor %}</span>
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
             {% for lang in supported_languages %}
@@ -152,8 +158,8 @@
             {% endfor %}
           </ul>
         </div>
-        <a href="{{ url_for('upload_page') }}" class="btn btn-agri btn-sm">
-          <i class="bi bi-plus-circle me-1"></i> {{ t('new_leaf_scan') }}
+        <a href="{{ url_for('upload_page') }}" class="btn btn-agri btn-sm" title="{{ t('new_leaf_scan') }}">
+          <i class="bi bi-plus-circle me-sm-1"></i><span class="cc-topbar-scan-label">{{ t('new_leaf_scan') }}</span>
         </a>
       </div>
     </header>

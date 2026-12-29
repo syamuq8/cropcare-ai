@@ -178,14 +178,47 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Mobile sidebar toggle
+  // Mobile sidebar drawer open/close with backdrop + Escape support
   const sidebarToggle = document.getElementById("sidebarToggleBtn");
+  const sidebarClose = document.getElementById("sidebarCloseBtn");
+  const sidebarBackdrop = document.getElementById("ccSidebarBackdrop");
   const sidebar = document.getElementById("appSidebar");
+
+  function closeMobileSidebar() {
+    if (sidebar) sidebar.classList.remove("show");
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove("show");
+  }
+
+  function openMobileSidebar() {
+    if (sidebar) sidebar.classList.add("show");
+    if (sidebarBackdrop) sidebarBackdrop.classList.add("show");
+  }
+
   if (sidebarToggle && sidebar) {
     sidebarToggle.addEventListener("click", () => {
-      sidebar.classList.toggle("show");
+      if (sidebar.classList.contains("show")) {
+        closeMobileSidebar();
+      } else {
+        openMobileSidebar();
+      }
     });
   }
+  if (sidebarClose) {
+    sidebarClose.addEventListener("click", closeMobileSidebar);
+  }
+  if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+  }
+  if (sidebar) {
+    sidebar.querySelectorAll("a.sidebar-link").forEach((lnk) => {
+      lnk.addEventListener("click", () => {
+        if (window.innerWidth < 992) closeMobileSidebar();
+      });
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeMobileSidebar();
+  });
 
   // Drag & Drop + Preview on Upload Page
   const dropzone = document.getElementById("leafDropzone");

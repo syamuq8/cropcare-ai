@@ -941,3 +941,240 @@ body {
   background: #ecfdf5;
   white-space: nowrap;
 }
+
+
+/* ==========================================================================
+   Comprehensive Mobile (< 992px / < 768px / < 576px) & Desktop System Layout
+   ========================================================================== */
+
+.cc-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1035;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.cc-sidebar-backdrop.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cc-topbar-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cc-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Scan mode responsive button group */
+.cc-scan-mode-group {
+  display: flex;
+  width: 100%;
+}
+.cc-scan-mode-group > .btn {
+  flex: 1 1 0;
+  white-space: nowrap;
+}
+
+/* Keep billing line-item table readable cleanly across desktop & mobile */
+.cc-bill-items-table select.bill-fert-select {
+  min-width: 195px;
+}
+.cc-bill-items-table input.bill-qty-input {
+  min-width: 72px;
+}
+
+@media (max-width: 991.98px) {
+  .topbar {
+    padding: 0.7rem 1rem;
+    gap: 0.65rem;
+  }
+
+  .page-body {
+    padding: 1rem 0.95rem 5.5rem;
+  }
+
+  .sidebar {
+    width: min(290px, 84vw);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .kpi-card {
+    padding: 1rem;
+  }
+
+  .kpi-value {
+    font-size: 1.45rem;
+  }
+
+  .chart-box {
+    height: 210px;
+  }
+
+  .auth-bg {
+    padding: 1rem 0.65rem;
+    align-items: flex-start;
+  }
+
+  .auth-hero {
+    padding: 1.5rem 1.25rem;
+  }
+
+  .cc-fert-rec-card .cc-fert-header-row {
+    flex-wrap: wrap;
+  }
+
+  .cc-fert-rec-card .cc-fert-price-col {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px dashed #d1fae5;
+  }
+
+  .cc-wa-shop-pill {
+    width: 100%;
+    border-radius: 12px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .topbar {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .topbar h1.h5 {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .topbar .cc-topbar-sub {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cc-topbar-scan-label {
+    display: none;
+  }
+
+  .agri-card {
+    border-radius: 13px;
+  }
+
+  .dropzone-area {
+    padding: 1.45rem 1rem;
+  }
+
+  .vision-panel img {
+    height: 185px;
+  }
+
+  .cc-results-toolbar {
+    width: 100%;
+  }
+  .cc-results-toolbar > .btn,
+  .cc-results-toolbar > a.btn {
+    flex: 1 1 calc(50% - 0.35rem);
+    text-align: center;
+    justify-content: center;
+  }
+
+  .cc-scan-mode-group {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cc-scan-mode-group > .btn {
+    flex: 1 1 100%;
+    border-radius: 8px !important;
+  }
+
+  /* Transform WhatsApp Order Item Table into crisp stacked cards on phones (zero horizontal scroll) */
+  .cc-wa-table-wrap {
+    border: none !important;
+    background: transparent !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .cc-wa-table thead {
+    display: none;
+  }
+  .cc-wa-table,
+  .cc-wa-table tbody,
+  .cc-wa-table tr,
+  .cc-wa-table td {
+    display: block;
+    width: 100%;
+  }
+  .cc-wa-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cc-wa-table tr.cc-wa-item-row {
+    background: #ffffff;
+    border: 1px solid #d1fae5;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 10px;
+    align-items: center;
+  }
+  .cc-wa-table tr.cc-wa-item-row td {
+    border: none;
+    padding: 0;
+  }
+  .cc-wa-table tr.cc-wa-item-row td:first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+  .cc-wa-table tr.cc-wa-item-row td:nth-child(4) {
+    grid-column: 1 / -1;
+    text-align: right !important;
+    padding-top: 4px;
+    border-top: 1px dashed #f1f5f9;
+  }
+
+  /* Floating AI & Telugu Voice FAB + Mobile Keyboard Safe Drawer */
+  .cc-ai-fab {
+    right: 12px;
+    bottom: 14px;
+    padding: 10px 14px;
+    font-size: 0.82rem;
+  }
+  .cc-ai-drawer {
+    right: 8px;
+    left: 8px;
+    width: auto;
+    bottom: 66px;
+    max-height: 74dvh;
+  }
+
+  .admin-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .admin-tabs .nav-link {
+    white-space: nowrap;
+    font-size: 0.8rem;
+    padding: 0.45rem 0.75rem;
+  }
+}

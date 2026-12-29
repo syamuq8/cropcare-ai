@@ -18,7 +18,7 @@
     </span>
     <span class="small text-muted"><i class="bi bi-clock me-1"></i>{{ analysis.created_at }}</span>
   </div>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="d-flex flex-wrap gap-2 cc-results-toolbar">
     <button type="button" id="ccListenReportBtn" class="btn btn-outline-success btn-sm"
             data-cc-listen-report="{{ analysis.id }}" data-cc-voice-lang="te">
       <i class="bi bi-volume-up-fill me-1"></i>{{ t('voice_listen_report') }}
@@ -443,7 +443,7 @@
     <div class="col">
       <div class="cc-fert-rec-card">
         <!-- Top Row: Image + Name/Badges + Price/Stock -->
-        <div class="d-flex justify-content-between align-items-start gap-3">
+        <div class="d-flex justify-content-between align-items-start gap-3 cc-fert-header-row">
           <div class="d-flex gap-3 align-items-start min-w-0 flex-grow-1">
             <img src="{{ prod.image_url or '/static/images/fertilizers/fertilizer-pack.svg' }}"
                  onerror="this.onerror=null;this.src='/static/images/fertilizers/fertilizer-pack.svg';"

@@ -1357,6 +1357,9 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     assert 'id="ccWaDownloadReceiptBtn"' in farmer_html
     assert 'id="ccWaSubtotal"' in farmer_html
     assert 'id="ccWaPreviewBox"' in farmer_html
+    assert 'cc-wa-table-wrap' in farmer_html
+    assert 'id="ccSidebarBackdrop"' in farmer_html
+    assert 'id="sidebarCloseBtn"' in farmer_html
     assert 'id="ccAiFab"' in farmer_html
     assert 'id="ccAiDrawer"' in farmer_html
 
