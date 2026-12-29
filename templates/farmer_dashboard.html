@@ -205,7 +205,7 @@
            class="btn btn-whatsapp py-2">
           <i class="bi bi-whatsapp me-2"></i>{{ t('wa_send_btn') }}
         </a>
-        <form id="ccWaReceiptForm" method="POST" action="{{ url_for('download_whatsapp_order_receipt') }}" class="m-0">
+        <form id="ccWaReceiptForm" method="POST" action="{{ url_for('download_whatsapp_order_receipt') }}" class="m-0" data-no-loader="true">
           <input type="hidden" name="order_items_json" id="ccWaReceiptItemsJson" value="[]">
           <input type="hidden" name="shop_whatsapp" id="ccWaReceiptShopWa" value="{{ shop_contact.whatsapp_digits if shop_contact else '' }}">
           <input type="hidden" name="shop_name" id="ccWaReceiptShopName" value="{{ shop_contact.shop_name if shop_contact else '' }}">

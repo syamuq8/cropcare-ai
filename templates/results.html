@@ -27,11 +27,11 @@
     <a href="{{ whatsapp_order_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">
       <i class="bi bi-whatsapp me-1"></i>{{ t('wa_send_btn') }}{% if shop_contact %} ({{ shop_contact.shop_name }}){% endif %}
     </a>
-    <a href="{{ url_for('quick_results_whatsapp_receipt', analysis_id=analysis.id) }}" class="btn btn-outline-success btn-sm" id="ccResReceiptBtn">
+    <a href="{{ url_for('quick_results_whatsapp_receipt', analysis_id=analysis.id) }}" class="btn btn-outline-success btn-sm" id="ccResReceiptBtn" download data-no-loader="true">
       <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>{{ t('wa_download_receipt') }}
     </a>
     {% endif %}
-    <a href="{{ url_for('download_report', analysis_id=analysis.id) }}" class="btn btn-agri btn-sm">
+    <a href="{{ url_for('download_report', analysis_id=analysis.id) }}" class="btn btn-agri btn-sm" download data-no-loader="true">
       <i class="bi bi-file-earmark-pdf-fill me-1"></i>{{ t('download_pdf') }}
     </a>
     <button type="button" onclick="window.print()" class="btn btn-outline-agri btn-sm">

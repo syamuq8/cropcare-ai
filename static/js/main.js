@@ -11,8 +11,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const loaderLabel = document.getElementById("ccLoaderLabel");
   const inlineSpinner = document.getElementById("ccInlineSwitchSpinner");
   let tabPulseTimer = null;
+  let loaderSafetyTimer = null;
 
-  function showPageLoader(showModalOverlay = true, customText = "") {
+  function showPageLoader(showModalOverlay = true, customText = "", timeoutMs = 15000) {
+    clearTimeout(loaderSafetyTimer);
     if (loaderLabel) {
       const def = loaderLabel.getAttribute("data-default") || "Loading Section...";
       loaderLabel.textContent = customText || def;
@@ -28,9 +30,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sectionLoader && showModalOverlay) {
       sectionLoader.classList.add("visible");
     }
+    loaderSafetyTimer = setTimeout(hidePageLoader, timeoutMs);
   }
 
   function hidePageLoader() {
+    clearTimeout(loaderSafetyTimer);
     if (topProgress) {
       topProgress.classList.remove("active");
       topProgress.classList.add("done");
@@ -50,21 +54,28 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   window.addEventListener("pageshow", hidePageLoader);
+  window.addEventListener("pagehide", hidePageLoader);
 
   // Trigger smooth loading transition on internal navigation / sidebar / language links
   document.addEventListener("click", (ev) => {
     const link = ev.target.closest("a[href]");
     if (!link) return;
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-    const href = link.getAttribute("href") || "";
+    const href = (link.getAttribute("href") || "").trim();
+    const lowHref = href.toLowerCase();
     if (
       !href ||
       href.startsWith("#") ||
-      href.startsWith("javascript:") ||
+      lowHref.startsWith("javascript:") ||
+      lowHref.startsWith("mailto:") ||
+      lowHref.startsWith("tel:") ||
       link.hasAttribute("download") ||
+      link.hasAttribute("data-no-loader") ||
       link.getAttribute("target") === "_blank" ||
       link.getAttribute("data-bs-toggle") ||
-      href.includes("/download")
+      lowHref.includes("/download") ||
+      lowHref.includes("receipt") ||
+      lowHref.endsWith(".pdf")
     ) {
       return;
     }
@@ -74,22 +85,33 @@ document.addEventListener("DOMContentLoaded", () => {
         const cleanLabel = (link.textContent || "").replace(/\s+/g, " ").trim();
         const defText = (loaderLabel && loaderLabel.getAttribute("data-default")) || "Loading...";
         const label = cleanLabel && cleanLabel.length <= 36 ? `${cleanLabel}...` : defText;
-        showPageLoader(true, label);
+        showPageLoader(true, label, 12000);
       }
     } catch (_err) {
       /* ignore malformed URLs */
     }
   });
 
-  // Trigger smooth loading pulse on form submissions (excluding AJAX forms)
+  // Trigger smooth loading pulse on form submissions (excluding AJAX and file-download forms)
   document.addEventListener("submit", (ev) => {
     const form = ev.target;
-    if (!form || form.id === "quickFarmerForm") return;
+    if (!form) return;
+    const action = (form.getAttribute("action") || "").toLowerCase();
+    if (
+      form.id === "quickFarmerForm" ||
+      form.id === "ccWaReceiptForm" ||
+      form.hasAttribute("data-no-loader") ||
+      action.includes("receipt") ||
+      action.includes("/download")
+    ) {
+      return;
+    }
+    const isAnalyze = form.id === "analyzeLeafForm";
     const busyMsg =
-      form.id === "analyzeLeafForm" && window.CC_I18N && window.CC_I18N.analyzingText
+      isAnalyze && window.CC_I18N && window.CC_I18N.analyzingText
         ? window.CC_I18N.analyzingText
         : "";
-    showPageLoader(true, busyMsg);
+    showPageLoader(true, busyMsg, isAnalyze ? 60000 : 12000);
   });
 
   // Smooth shimmer animation when switching Upload scan mode pills
