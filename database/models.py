@@ -879,6 +879,17 @@ def delete_recommendation_rule(rec_id, db_path=None):
 # Fertilizers, Shop Inventory, Sales & Transactions
 # ---------------------------------------------------------------------------
 
+def _format_whatsapp_digits(phone_raw):
+    digits = "".join(ch for ch in str(phone_raw or "") if ch.isdigit())
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        return f"91{digits}"
+    if digits.startswith("0") and len(digits) == 11:
+        return f"91{digits[1:]}"
+    return digits
+
+
 def get_default_shop_owner(user_id=None, db_path=None):
     with db_session(db_path) as conn:
         if user_id:
@@ -887,6 +898,51 @@ def get_default_shop_owner(user_id=None, db_path=None):
                 return dict(row)
         row = conn.execute("SELECT * FROM shop_owners ORDER BY id ASC LIMIT 1").fetchone()
         return dict(row) if row else None
+
+
+def list_shop_contacts(db_path=None):
+    """List fertilizer shops joined with owner user name and phone for farmer WhatsApp ordering."""
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT so.id, so.user_id, so.shop_name, so.address, so.district, so.state,
+                   u.full_name AS owner_name, u.phone AS owner_phone
+            FROM shop_owners so
+            JOIN users u ON u.id = so.user_id
+            ORDER BY so.id ASC
+            """
+        ).fetchall()
+        contacts = []
+        for r in rows:
+            d = dict(r)
+            d["shop_owner_id"] = d.get("id")
+            wa = _format_whatsapp_digits(d.get("owner_phone"))
+            d["whatsapp_digits"] = wa or "919876543210"
+            contacts.append(d)
+        return contacts
+
+
+def get_shop_contact_for_farmer(farmer=None, db_path=None):
+    """Resolve the fertilizer shop owner contact for a farmer profile (registered shop first, fallback primary shop)."""
+    contacts = list_shop_contacts(db_path=db_path)
+    if not contacts:
+        return {
+            "id": 1,
+            "shop_owner_id": 1,
+            "shop_name": "GreenLeaf Agro Kendra",
+            "owner_name": "Suresh Patel",
+            "owner_phone": "9876543210",
+            "whatsapp_digits": "919876543210",
+            "district": "",
+            "state": "",
+            "address": "",
+        }
+    reg_uid = (farmer or {}).get("registered_by_user_id") if farmer else None
+    if reg_uid:
+        for c in contacts:
+            if c.get("user_id") == reg_uid:
+                return c
+    return contacts[0]
 
 
 def list_fertilizers(search_query="", db_path=None):

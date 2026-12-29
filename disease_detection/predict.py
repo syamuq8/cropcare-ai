@@ -151,9 +151,16 @@ def predict_plant_disease(cnn_rgb_uint8, selected_crop, output_dir=None, base_na
     class_names = status_info["classes"]
     class_meta = status_info["class_metadata"]
 
-    # MobileNetV2 model expects [0, 255] float32 RGB
-    batch_tensor = np.expand_dims(cnn_rgb_uint8.astype(np.float32), axis=0)
-    probabilities = model.predict(batch_tensor, verbose=0)[0]
+    # 3-Pass Test-Time Augmentation (Original + Horizontal Flip + Center Crop Zoom) for higher CNN stability
+    base_rgb = cnn_rgb_uint8.astype(np.float32)
+    h, w = base_rgb.shape[:2]
+    margin_y, margin_x = max(1, h // 12), max(1, w // 12)
+    center_crop = base_rgb[margin_y:h - margin_y, margin_x:w - margin_x]
+    import cv2 as _cv2
+    zoom_rgb = _cv2.resize(center_crop, (w, h), interpolation=_cv2.INTER_LINEAR)
+    tta_batch = np.stack([base_rgb, np.fliplr(base_rgb), zoom_rgb], axis=0)
+    batch_tensor = np.expand_dims(base_rgb, axis=0)
+    probabilities = np.mean(model.predict(tta_batch, verbose=0), axis=0)
 
     # Top-3 predictions across all trained classes
     ranked_indices = np.argsort(probabilities)[::-1]

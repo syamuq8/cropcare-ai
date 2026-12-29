@@ -180,13 +180,19 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
     sev_label = analysis_record.get("severity_label", "Low Severity")
     rec_top = analysis_record.get("recommendation") or {}
     sym_prof = rec_top.get("symptom_profile") or {}
+    ann_prof = rec_top.get("ann_analysis") or {}
     pattern_text = sym_prof.get("dominant_pattern") or rec_top.get("disease") or pred_text
+    ann_text = (
+        f"{ann_prof.get('predicted_pathology')} ({ann_prof.get('confidence_pct')}% — {ann_prof.get('architecture')})"
+        if ann_prof.get("predicted_pathology")
+        else "OpenCV Lesion Profile"
+    )
 
     diag_data = [
-        ["AI Model Status:", "Trained MobileNetV2 CNN" if model_status == "trained" else "Multi-Crop OpenCV + Rules", "Crop Identified:", analysis_record.get("selected_crop") or analysis_record.get("predicted_crop")],
+        ["AI Model Status:", "Trained MobileNetV2 CNN + ANN" if model_status == "trained" else "Multi-Crop OpenCV + 14-24-12-7 ANN", "Crop Identified:", analysis_record.get("selected_crop") or analysis_record.get("predicted_crop")],
         ["Condition / Disease:", pred_text, "Confidence Score:", conf_text],
-        ["Visual Symptom Pattern:", pattern_text, "Lesion Spot Count:", f"{sym_prof.get('lesion_count', 0)} contour(s)"],
-        ["Total Leaf Area:", f"{analysis_record.get('total_leaf_area_px', 0):,} px", "Infected Leaf Area:", f"{analysis_record.get('infected_leaf_area_px', 0):,} px"],
+        ["ANN Pathology Engine:", ann_text, "Lesion Spot Count:", f"{sym_prof.get('lesion_count', 0)} contour(s)"],
+        ["Visual Symptom Pattern:", pattern_text, "Leaf Area / Infected:", f"{analysis_record.get('total_leaf_area_px', 0):,} / {analysis_record.get('infected_leaf_area_px', 0):,} px"],
         ["Disease Severity (%):", f"{sev_pct:.2f}%", "Severity Category:", f"{sev_cat} — {sev_label}"],
     ]
     diag_table = Table(diag_data, colWidths=[1.45 * inch, 2.15 * inch, 1.45 * inch, 2.15 * inch])
@@ -282,8 +288,8 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
             prod_rows.append(
                 [
                     Paragraph(
-                        f"<b>{p.get('name', '-')}</b><br/>"
-                        f"<font size=7 color='#475569'>{p.get('category', '-')} | Match: {p.get('matched_crop', '-')}, {p.get('matched_severity', '-')}</font>",
+                        f"<b>{p.get('name', '-')}</b> ({p.get('suitability_pct', 75)}% AI Match)<br/>"
+                        f"<font size=7 color='#475569'>{p.get('category', '-')} | {p.get('ann_suitability_reason') or p.get('matched_crop', '-')}</font>",
                         small_style,
                     ),
                     p.get("npk_ratio", "-"),

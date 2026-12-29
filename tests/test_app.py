@@ -1239,8 +1239,118 @@ def test_urea_dap_potash_multi_website_and_section_loader(test_env):
     assert "अनुभाग लोड हो रहा है..." in client.get("/set-language/hi?next=/admin/dashboard", follow_redirects=True).data.decode("utf-8")
 
 
+def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_env):
+    """Verify 14-24-12-7 MLP ANN pathology/suitability, Telugu Voice AI endpoints, and Farmer WhatsApp Shop Order Helper."""
+    import cv2
+    from ai_assistant import detect_query_language
+    from disease_detection.ann_engine import predict_pathology_ann
+    from severity_detection.severity import analyze_disease_severity
 
+    app, db_path, tmpdir = test_env
 
+    # 1. Pure-NumPy Feedforward MLP ANN pathology classification + suitability ranking
+    leaf_path = _create_synthetic_leaf_image(os.path.join(tmpdir, "ann_leaf.jpg"), infected_fraction=0.38)
+    bgr = cv2.imread(leaf_path)
+    sev_res = analyze_disease_severity(bgr, output_dir=tmpdir, base_name="ann_leaf_test")
+    ann_res = predict_pathology_ann(
+        bgr,
+        sev_res["_leaf_mask"],
+        sev_res["_lesion_mask"],
+        sev_res["_lesion_contours"],
+        symptom_profile=sev_res.get("symptom_profile"),
+    )
+    assert ann_res["architecture"] == "14-24-12-7 Feedforward MLP ANN"
+    assert ann_res["predicted_pathology"]
+    assert 10.0 <= ann_res["confidence_pct"] <= 99.5
+    assert len(ann_res["top_probabilities"]) >= 3
 
+    rec_ann = generate_recommendation(
+        crop="Tomato",
+        disease_name="Early Blight",
+        severity_category=sev_res["severity_category"],
+        severity_percentage=sev_res["severity_percentage"],
+        soil_type="Red Loamy",
+        crop_growth_stage="Flowering",
+        soil_nutrients={"soil_n": 240.0, "soil_p": 18.0, "soil_k": 95.0, "soil_ph": 6.4},
+        db_path=db_path,
+        symptom_profile=sev_res.get("symptom_profile"),
+        ann_result=ann_res,
+        land_area=4.5,
+        land_unit="Acres",
+    )
+    assert rec_ann["ann_analysis"]["predicted_pathology"] == ann_res["predicted_pathology"]
+    assert "4.5 Acres" in rec_ann["nutrient_management"]["recommended_quantity_note"]
+    prods = rec_ann["nutrient_management"]["recommended_products"]
+    assert len(prods) >= 1
+    assert all("suitability_pct" in p and 20.0 <= p["suitability_pct"] <= 99.0 for p in prods)
+    assert prods == sorted(prods, key=lambda x: x["suitability_pct"], reverse=True)
+
+    # 2. Multilingual assistant language detection
+    assert detect_query_language("నా పంటకు ఏ ఎరువు వేయాలి?", "en") == "te"
+    assert detect_query_language("मेरी फसल के लिए कौन सा उर्वरक अच्छा है?", "en") == "hi"
+    assert detect_query_language("Should I apply Urea or Potash?", "en") == "en"
+
+    client = app.test_client()
+
+    # 3. Shop owner runs a scan so farmer1 has a real latest report
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+    with open(leaf_path, "rb") as fh:
+        scan_resp = client.post(
+            "/analyze",
+            data={"farmer_id": "1", "crop": "Tomato", "manual_disease_observation": "Early Blight", "leaf_image": (fh, "ann_leaf.jpg")},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+    assert scan_resp.status_code == 200
+    scan_html = scan_resp.data.decode("utf-8")
+    assert "14-24-12-7 Feedforward MLP ANN" in scan_html
+    assert "AI Match" in scan_html
+    assert 'id="ccListenReportBtn"' in scan_html
+    assert "https://wa.me/919876543210" in scan_html
+
+    # 4. Farmer Portal shows Shop Owner WhatsApp Order Helper & Telugu Voice AI controls
+    client.get("/logout", follow_redirects=True)
+    client.post("/login", data={"identifier": "farmer_ramesh", "password": "Farmer@123"})
+    farmer_html = client.get("/farmer/dashboard").data.decode("utf-8")
+    assert "WhatsApp Fertilizer Order Helper" in farmer_html
+    assert "GreenLeaf Agro Kendra" in farmer_html
+    assert "919876543210" in farmer_html
+    assert "https://wa.me/919876543210" in farmer_html
+    assert 'id="ccWaOrderBtn"' in farmer_html
+    assert 'id="ccWaPreviewBox"' in farmer_html
+    assert 'id="ccAiFab"' in farmer_html
+    assert 'id="ccAiDrawer"' in farmer_html
+
+    # 5. AI & Telugu Voice Assistant JSON endpoints
+    ai_te = client.post(
+        "/api/ai-assistant",
+        json={"query": "నా పంటకు ఏ ఎరువు వేయాలి?", "lang": "te"},
+    )
+    assert ai_te.status_code == 200
+    ai_te_data = ai_te.get_json()
+    assert ai_te_data["detected_lang"] == "te"
+    assert "గ్రీన్‌లీఫ్" in ai_te_data["reply"] or "GreenLeaf" in ai_te_data["reply"]
+    assert ai_te_data["whatsapp_order_url"].startswith("https://wa.me/919876543210")
+
+    ai_en = client.post(
+        "/api/ai-assistant",
+        json={"query": "Compare Urea DAP Potash for my crop", "lang": "en"},
+    )
+    assert ai_en.status_code == 200
+    ai_en_data = ai_en.get_json()
+    assert ai_en_data["detected_lang"] == "en"
+    assert "Urea" in ai_en_data["reply"] and "Potash" in ai_en_data["reply"]
+
+    voice_te = client.get("/api/voice-summary/1?lang=te")
+    assert voice_te.status_code == 200
+    voice_data = voice_te.get_json()
+    assert voice_data["lang"] == "te"
+    assert "పంట" in voice_data["voice_text"]
+    assert voice_data["whatsapp_order_url"].startswith("https://wa.me/919876543210")
+
+    # 6. Verify PDF report with ANN Engine row still generates valid PDF
+    pdf_resp = client.get("/reports/1/download")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.data[:4] == b"%PDF"
 
 

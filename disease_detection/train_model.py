@@ -36,17 +36,18 @@ def parse_class_label(class_key):
 
 
 def build_mobilenetv2_model(num_classes, input_shape=(224, 224, 3), learning_rate=1e-3, weights="imagenet"):
-    """Build MobileNetV2 transfer-learning CNN with data augmentation layers."""
+    """Build MobileNetV2 transfer-learning CNN with rich augmentation and regularized classification head."""
     import tensorflow as tf
-    from tensorflow.keras import layers, models
+    from tensorflow.keras import layers, models, regularizers
     from tensorflow.keras.applications import MobileNetV2
 
     data_augmentation = tf.keras.Sequential(
         [
             layers.RandomFlip("horizontal_and_vertical"),
-            layers.RandomRotation(0.15),
-            layers.RandomZoom(0.15),
-            layers.RandomContrast(0.1),
+            layers.RandomRotation(0.18),
+            layers.RandomZoom(0.18),
+            layers.RandomContrast(0.12),
+            layers.RandomBrightness(0.1),
         ],
         name="leaf_augmentation",
     )
@@ -66,14 +67,17 @@ def build_mobilenetv2_model(num_classes, input_shape=(224, 224, 3), learning_rat
     x = layers.GlobalAveragePooling2D()(x)
     x = layers.BatchNormalization()(x)
     x = layers.Dropout(0.35)(x)
-    x = layers.Dense(256, activation="relu")(x)
+    x = layers.Dense(256, activation="relu", kernel_regularizer=regularizers.L2(1e-4))(x)
+    x = layers.BatchNormalization()(x)
     x = layers.Dropout(0.25)(x)
+    x = layers.Dense(128, activation="relu")(x)
+    x = layers.Dropout(0.2)(x)
     outputs = layers.Dense(num_classes, activation="softmax")(x)
 
     model = models.Model(inputs, outputs, name="AgriAI_MobileNetV2")
     model.compile(
         optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
-        loss="categorical_crossentropy",
+        loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.05),
         metrics=["accuracy"],
     )
     return model, base_model
@@ -210,7 +214,7 @@ def train_and_evaluate(epochs=15, fine_tune_epochs=5, batch_size=32, learning_ra
             layer.trainable = False
         model.compile(
             optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),
-            loss="categorical_crossentropy",
+            loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.05),
             metrics=["accuracy"],
         )
         history_2 = model.fit(train_ds, validation_data=val_ds, epochs=fine_tune_epochs, callbacks=callbacks)

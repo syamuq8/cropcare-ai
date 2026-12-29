@@ -49,6 +49,7 @@ from database.models import (
     get_default_shop_owner,
     get_farmer_by_id,
     get_farmer_by_user_id,
+    get_shop_contact_for_farmer,
     get_user_by_id,
     list_analysis_history,
     list_crops,
@@ -59,6 +60,7 @@ from database.models import (
     list_recommendations_admin,
     list_sales_history,
     list_scraped_fertilizers,
+    list_shop_contacts,
     list_shop_inventory,
     list_users,
     remove_farmer_crop,
@@ -73,6 +75,7 @@ from database.models import (
     update_recommendation_rule,
     update_user_account,
 )
+from disease_detection.ann_engine import predict_pathology_ann
 from disease_detection.dataset_setup import inspect_dataset_directories
 from disease_detection.predict import get_model_status, predict_plant_disease
 from disease_detection.preprocessing import preprocess_leaf_image
@@ -81,6 +84,7 @@ from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
 from reports.pdf_generator import generate_analysis_pdf
 from severity_detection.severity import analyze_disease_severity
 from pest_detection import detect_pests_in_image, get_pest_catalog_list
+from ai_assistant import answer_agronomy_query, build_report_voice_summary, build_whatsapp_order_url
 from utils.i18n import (
     SUPPORTED_LANGUAGES,
     VALID_LANG_CODES,
@@ -686,12 +690,49 @@ def create_app(test_config=None):
             else []
         )
         farmer_crops = list_farmer_crops(farmer["id"], db_path=db_path) if farmer else []
+        shop_contact = get_shop_contact_for_farmer(farmer=farmer, db_path=db_path)
+        shop_contacts = list_shop_contacts(db_path=db_path)
+        shop_inventory = list_shop_inventory(
+            shop_owner_id=(shop_contact.get("shop_owner_id") or shop_contact.get("id")) if shop_contact else None,
+            db_path=db_path,
+        )
+        latest_analysis = get_analysis_by_id(analyses[0]["id"], db_path=db_path) if analyses else None
+        rec_products = (
+            ((latest_analysis.get("recommendation") or {}).get("nutrient_management") or {}).get("recommended_products")
+            or []
+        ) if latest_analysis else []
+        if not rec_products and shop_inventory:
+            rec_products = [
+                {
+                    "name": item.get("name"),
+                    "selling_price": item.get("selling_price", 0),
+                    "unit": item.get("unit", "kg"),
+                    "suitability_pct": None,
+                    "stock_quantity": item.get("stock_quantity", 0),
+                    "npk_ratio": item.get("npk_ratio", "-"),
+                }
+                for item in shop_inventory[:6]
+            ]
+        default_wa_url = build_whatsapp_order_url(
+            shop_contact.get("whatsapp_digits") if shop_contact else "",
+            farmer=farmer,
+            analysis=latest_analysis,
+            selected_products=rec_products[:3],
+            lang=session.get("lang", "en"),
+            shop_contact=shop_contact,
+        )
         return render_template(
             "farmer_dashboard.html",
             farmer=farmer,
             farmer_crops=farmer_crops,
             analyses=analyses,
             crops=list_crops(db_path=db_path),
+            shop_contact=shop_contact,
+            shop_contacts=shop_contacts,
+            shop_inventory=shop_inventory,
+            latest_analysis=latest_analysis,
+            recommended_order_items=rec_products,
+            default_wa_url=default_wa_url,
         )
 
     # ------------------------------------------------------------------
@@ -880,6 +921,16 @@ def create_app(test_config=None):
                 ptag = f"Field/custom pest input: {observed_pest}"
                 notes = f"{notes} | {ptag}" if notes else ptag
 
+            # Module 6B: Pure-NumPy Feedforward MLP ANN Pathology & Nutrient Pattern Classifier
+            ann_res = predict_pathology_ann(
+                prep_res["bgr_enhanced"],
+                sev_res["_leaf_mask"],
+                sev_res["_lesion_mask"],
+                sev_res["_lesion_contours"],
+                symptom_profile=sev_res.get("symptom_profile"),
+                pest_metrics=pest_res.get("visual_metrics"),
+            )
+
             # Ensure live multi-site scraped fertilizer catalog is populated when online
             if not app.config.get("TESTING"):
                 try:
@@ -913,6 +964,9 @@ def create_app(test_config=None):
                 db_path=db_path,
                 symptom_profile=sev_res.get("symptom_profile"),
                 pest_result=pest_res,
+                ann_result=ann_res,
+                land_area=farmer.get("land_area"),
+                land_unit=farmer.get("land_unit", "Acres"),
             )
 
             # Upload images in parallel to permanent Vercel Blob storage when configured
@@ -1061,7 +1115,21 @@ def create_app(test_config=None):
             if farmer and analysis["farmer_id"] != farmer["id"]:
                 flash("You can only view your own analysis reports.", "danger")
                 return redirect(url_for("farmer_dashboard"))
-        return render_template("results.html", analysis=analysis)
+        farmer_row = get_farmer_by_id(analysis["farmer_id"], db_path=db_path)
+        shop_contact = get_shop_contact_for_farmer(farmer=farmer_row, db_path=db_path)
+        whatsapp_order_url = build_whatsapp_order_url(
+            shop_contact.get("whatsapp_digits") if shop_contact else "",
+            farmer=farmer_row,
+            analysis=analysis,
+            lang=session.get("lang", "en"),
+            shop_contact=shop_contact,
+        )
+        return render_template(
+            "results.html",
+            analysis=analysis,
+            shop_contact=shop_contact,
+            whatsapp_order_url=whatsapp_order_url,
+        )
 
     # ------------------------------------------------------------------
     # PDF Report Download (Module 10)
@@ -1338,6 +1406,87 @@ def create_app(test_config=None):
             {
                 "model": get_model_status(),
                 "datasets": inspect_dataset_directories(),
+            }
+        )
+
+    @app.route("/api/ai-assistant", methods=["POST"])
+    @login_required
+    def api_ai_assistant():
+        db_path = app.config.get("DATABASE_PATH")
+        payload = request.get_json(silent=True) or request.form or {}
+        query = (payload.get("query") or "").strip()
+        req_lang = (payload.get("lang") or session.get("lang") or "en").strip().lower()
+        if req_lang not in VALID_LANG_CODES:
+            req_lang = session.get("lang", "en")
+
+        farmer = None
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+
+        latest_analysis = None
+        raw_aid = payload.get("analysis_id")
+        if raw_aid:
+            try:
+                aid = int(raw_aid)
+                candidate = get_analysis_by_id(aid, db_path=db_path)
+                if candidate:
+                    if session.get("role") != "farmer" or (farmer and candidate["farmer_id"] == farmer["id"]):
+                        latest_analysis = candidate
+                        if not farmer:
+                            farmer = get_farmer_by_id(candidate["farmer_id"], db_path=db_path)
+            except (TypeError, ValueError):
+                pass
+
+        if not latest_analysis:
+            if farmer:
+                hist = list_analysis_history(farmer_id=farmer["id"], db_path=db_path)
+            else:
+                hist = list_analysis_history(db_path=db_path)
+            if hist:
+                latest_analysis = get_analysis_by_id(hist[0]["id"], db_path=db_path)
+                if not farmer:
+                    farmer = get_farmer_by_id(latest_analysis["farmer_id"], db_path=db_path)
+
+        shop_contact = get_shop_contact_for_farmer(farmer=farmer, db_path=db_path)
+        result = answer_agronomy_query(
+            query,
+            ui_lang=req_lang,
+            farmer=farmer,
+            latest_analysis=latest_analysis,
+            shop_contact=shop_contact,
+        )
+        return jsonify(result)
+
+    @app.route("/api/voice-summary/<int:analysis_id>")
+    @login_required
+    def api_voice_summary(analysis_id):
+        db_path = app.config.get("DATABASE_PATH")
+        analysis = get_analysis_by_id(analysis_id, db_path=db_path)
+        if not analysis:
+            abort(404)
+        farmer = get_farmer_by_id(analysis["farmer_id"], db_path=db_path)
+        if session.get("role") == "farmer":
+            logged_farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            if logged_farmer and analysis["farmer_id"] != logged_farmer["id"]:
+                abort(403)
+        req_lang = (request.args.get("lang") or session.get("lang") or "te").strip().lower()
+        if req_lang not in VALID_LANG_CODES:
+            req_lang = "te"
+        shop_contact = get_shop_contact_for_farmer(farmer=farmer, db_path=db_path)
+        voice_text = build_report_voice_summary(analysis, lang=req_lang, shop_contact=shop_contact)
+        wa_url = build_whatsapp_order_url(
+            shop_contact.get("whatsapp_digits") if shop_contact else "",
+            farmer=farmer,
+            analysis=analysis,
+            lang=req_lang,
+            shop_contact=shop_contact,
+        )
+        return jsonify(
+            {
+                "analysis_id": analysis_id,
+                "lang": req_lang,
+                "voice_text": voice_text,
+                "whatsapp_order_url": wa_url,
             }
         )
 

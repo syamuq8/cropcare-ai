@@ -27,10 +27,27 @@
         N: {{ farmer.soil_n or '-' }} | P: {{ farmer.soil_p or '-' }} | K: {{ farmer.soil_k or '-' }} | pH: {{ farmer.soil_ph or '-' }}
       </div>
       {% endif %}
-      <div class="mt-4">
+      <div class="mt-4 d-grid gap-2">
         <a href="{{ url_for('upload_page', farmer_id=farmer.id, crop=farmer.crop) }}" class="btn btn-agri w-100">
           <i class="bi bi-camera me-2"></i>{{ t('upload_leaf_photo') }}
         </a>
+        <div class="d-flex gap-2">
+          {% if analyses %}
+          <button type="button" class="btn btn-outline-success btn-sm flex-fill"
+                  data-cc-listen-report="{{ analyses[0].id }}" data-cc-voice-lang="te">
+            <i class="bi bi-volume-up-fill me-1"></i>{{ t('voice_listen_report') }}
+          </button>
+          {% else %}
+          <button type="button" class="btn btn-outline-success btn-sm flex-fill cc-open-ai-voice" data-cc-voice-lang="te">
+            <i class="bi bi-mic-fill me-1"></i>{{ t('voice_ai_fab') }}
+          </button>
+          {% endif %}
+          {% if default_wa_url %}
+          <a href="{{ default_wa_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm flex-fill">
+            <i class="bi bi-whatsapp me-1"></i>WhatsApp Shop
+          </a>
+          {% endif %}
+        </div>
       </div>
     </div>
   </div>
@@ -46,6 +63,104 @@
         <p class="mt-2 mb-0">{{ t('upload_leaf_photo') }}</p>
       </div>
       {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="agri-card cc-wa-helper-card p-3 p-md-4 mb-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+    <div>
+      <h5 class="fw-bold text-success-emphasis mb-1">
+        <i class="bi bi-whatsapp text-success me-2"></i>{{ t('wa_helper_title') }}
+      </h5>
+      <div class="small text-muted">{{ t('wa_helper_subtitle') }}</div>
+    </div>
+    {% if shop_contact %}
+    <div class="cc-wa-shop-pill">
+      <i class="bi bi-shop"></i>
+      <span>{{ shop_contact.shop_name }} ({{ shop_contact.owner_name }}) &bull; +{{ shop_contact.whatsapp_digits }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="row g-3 align-items-stretch">
+    <div class="col-lg-7">
+      <div class="row g-2 mb-2">
+        {% if shop_contacts %}
+        <div class="col-md-7">
+          <label class="form-label small fw-semibold mb-1">{{ t('wa_shop_owner_lbl') }}</label>
+          <select id="ccWaShopSelect" class="form-select form-select-sm">
+            {% for sc in shop_contacts %}
+            <option value="{{ sc.whatsapp_digits }}"
+                    data-shop-name="{{ sc.shop_name }}"
+                    data-owner-name="{{ sc.owner_name }}"
+                    {% if shop_contact and sc.shop_owner_id == shop_contact.shop_owner_id %}selected{% endif %}>
+              {{ sc.shop_name }} — {{ sc.owner_name }} (+{{ sc.whatsapp_digits }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold mb-1">{{ t('wa_msg_lang_lbl') }}</label>
+          <select id="ccWaLangSelect" class="form-select form-select-sm">
+            <option value="te" {% if current_lang == 'te' %}selected{% endif %}>తెలుగు + English</option>
+            <option value="en" {% if current_lang != 'te' and current_lang != 'hi' %}selected{% endif %}>English Only</option>
+            <option value="hi" {% if current_lang == 'hi' %}selected{% endif %}>हिन्दी + English</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="form-label small fw-semibold mb-2">{{ t('wa_select_items_lbl') }}</label>
+      <div class="list-group mb-2" style="max-height: 220px; overflow-y: auto;">
+        {% for item in recommended_order_items %}
+        <label class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2">
+          <div class="d-flex align-items-center gap-2">
+            <input class="form-check-input cc-wa-item-cb mt-0" type="checkbox"
+                   value="{{ item.name }}"
+                   data-unit="{{ item.unit or 'kg' }}"
+                   data-price="{{ item.selling_price or 0 }}"
+                   {% if loop.index <= 3 %}checked{% endif %}>
+            <div>
+              <div class="fw-semibold small">{{ item.name }}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">
+                NPK: <code>{{ item.npk_ratio or '-' }}</code> &bull; ₹{{ "%.0f"|format(item.selling_price or 0) }}/{{ item.unit or 'kg' }}
+                {% if item.suitability_pct %}&bull; <span class="text-success fw-semibold">{{ item.suitability_pct }}% Match</span>{% endif %}
+              </div>
+            </div>
+          </div>
+          <div class="input-group input-group-sm" style="width: 110px;">
+            <input type="number" class="form-control text-center cc-wa-item-qty" min="1" max="50" value="1" aria-label="Qty">
+            <span class="input-group-text" style="font-size: 0.72rem;">{{ item.unit or 'kg' }}</span>
+          </div>
+        </label>
+        {% else %}
+        <div class="p-3 text-muted small bg-white rounded border">
+          Upload a leaf photo first or select fertilizers from the shop catalog.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="col-lg-5 d-flex flex-column justify-content-between">
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small fw-semibold text-success-emphasis">WhatsApp Message Preview</span>
+          {% if latest_analysis %}
+          <span class="badge bg-success-subtle text-success-emphasis">{{ latest_analysis.analysis_code }}</span>
+          {% endif %}
+        </div>
+        <div id="ccWaPreviewBox" class="cc-wa-preview-box mb-3"></div>
+      </div>
+      <div class="d-grid gap-2">
+        <a id="ccWaOrderBtn" href="{{ default_wa_url or '#' }}" target="_blank" rel="noopener noreferrer"
+           class="btn btn-whatsapp py-2">
+          <i class="bi bi-whatsapp me-2"></i>{{ t('wa_send_btn') }}
+        </a>
+        <button type="button" class="btn btn-outline-success btn-sm cc-open-ai-voice" data-cc-voice-lang="te">
+          <i class="bi bi-soundwave me-1"></i>{{ t('voice_ai_fab') }} — తెలుగులో అడగండి
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -103,8 +218,12 @@
           <td>{{ tr_term(a.predicted_disease or t('status_untrained')) }}</td>
           <td><span class="badge-severity badge-{{ a.severity_category|lower }}">{{ a.severity_category }} ({{ a.severity_percentage }}%)</span></td>
           <td class="small text-muted">{{ a.created_at }}</td>
-          <td class="d-flex gap-2">
+          <td class="d-flex flex-wrap gap-1">
             <a href="{{ url_for('analysis_results', analysis_id=a.id) }}" class="btn btn-sm btn-outline-agri">{{ t('view') }}</a>
+            <button type="button" class="btn btn-sm btn-outline-success"
+                    data-cc-listen-report="{{ a.id }}" data-cc-voice-lang="te" title="{{ t('voice_listen_report') }}">
+              <i class="bi bi-volume-up-fill"></i> తెలుగు
+            </button>
             <a href="{{ url_for('download_report', analysis_id=a.id) }}" class="btn btn-sm btn-agri"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
           </td>
         </tr>
@@ -144,4 +263,90 @@
   });
 </script>
 {% endif %}
+<script>
+  (function () {
+    const shopSelect = document.getElementById("ccWaShopSelect");
+    const langSelect = document.getElementById("ccWaLangSelect");
+    const previewBox = document.getElementById("ccWaPreviewBox");
+    const orderBtn = document.getElementById("ccWaOrderBtn");
+    const farmerMeta = {
+      name: {{ (farmer.farmer_name or '') | tojson }},
+      mobile: {{ (farmer.mobile_number or '') | tojson }},
+      village: {{ (farmer.village or '') | tojson }},
+      district: {{ (farmer.district or '') | tojson }},
+      crop: {{ (farmer.crop or '') | tojson }},
+      landArea: {{ (farmer.land_area or '') | tojson }},
+      landUnit: {{ (farmer.land_unit or 'Acres') | tojson }},
+      analysisCode: {{ (latest_analysis.analysis_code if latest_analysis else '') | tojson }},
+      disease: {{ ((latest_analysis.recommendation.disease if latest_analysis and latest_analysis.recommendation else latest_analysis.predicted_disease) if latest_analysis else '') | tojson }},
+      severity: {{ (latest_analysis.severity_category ~ ' (' ~ latest_analysis.severity_percentage ~ '%)' if latest_analysis else '') | tojson }}
+    };
+    const defaultDigits = {{ (shop_contact.whatsapp_digits if shop_contact else '') | tojson }};
+    const defaultShopName = {{ (shop_contact.shop_name if shop_contact else 'CropCare Partner Shop') | tojson }};
+
+    function rebuildWhatsAppOrder() {
+      if (!previewBox || !orderBtn) return;
+      const digits = shopSelect ? shopSelect.value : defaultDigits;
+      const selectedOpt = shopSelect ? shopSelect.options[shopSelect.selectedIndex] : null;
+      const shopName = selectedOpt ? (selectedOpt.getAttribute("data-shop-name") || defaultShopName) : defaultShopName;
+      const lang = langSelect ? langSelect.value : "en";
+
+      const items = [];
+      let totalEst = 0;
+      document.querySelectorAll(".cc-wa-item-cb").forEach((cb) => {
+        if (cb.checked) {
+          const row = cb.closest(".list-group-item");
+          const qtyInput = row ? row.querySelector(".cc-wa-item-qty") : null;
+          const qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || "1", 10)) : 1;
+          const unit = cb.getAttribute("data-unit") || "kg";
+          const price = parseFloat(cb.getAttribute("data-price") || "0");
+          totalEst += price * qty;
+          items.push(`- ${cb.value} x ${qty} ${unit} (Rs.${Math.round(price * qty)})`);
+        }
+      });
+
+      const lines = [];
+      if (lang === "te") {
+        lines.push(`నమస్తే ${shopName} గారు, CropCare AI ద్వారా ఎరువుల ఆర్డర్:`);
+        lines.push(`రైతు: ${farmerMeta.name} (${farmerMeta.mobile})`);
+        lines.push(`గ్రామం/జిల్లా: ${farmerMeta.village}, ${farmerMeta.district}`);
+        lines.push(`పంట: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
+      } else if (lang === "hi") {
+        lines.push(`नमस्ते ${shopName}, CropCare AI से उर्वरक ऑर्डर:`);
+        lines.push(`किसान: ${farmerMeta.name} (${farmerMeta.mobile})`);
+        lines.push(`गाँव/जिला: ${farmerMeta.village}, ${farmerMeta.district}`);
+        lines.push(`फसल: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
+      } else {
+        lines.push(`Hello ${shopName}, Fertilizer Order via CropCare AI:`);
+        lines.push(`Farmer: ${farmerMeta.name} (${farmerMeta.mobile})`);
+        lines.push(`Village/District: ${farmerMeta.village}, ${farmerMeta.district}`);
+        lines.push(`Crop & Area: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
+      }
+
+      if (farmerMeta.analysisCode) {
+        lines.push(`Scan Report: ${farmerMeta.analysisCode} | ${farmerMeta.disease} | ${farmerMeta.severity}`);
+      }
+      if (items.length) {
+        lines.push(lang === "te" ? "అవసరమైన ఎరువులు:" : "Fertilizers Requested:");
+        items.forEach((it) => lines.push(it));
+        lines.push(`Estimated Total: Rs.${Math.round(totalEst)}`);
+      }
+      lines.push(lang === "te" ? "దయచేసి స్టాక్ మరియు డెలివరీ సమయం తెలపండి." : "Please confirm stock availability and pickup/delivery time.");
+
+      const msgText = lines.join("\n");
+      previewBox.textContent = msgText;
+      if (digits) {
+        orderBtn.href = `https://wa.me/${encodeURIComponent(digits)}?text=${encodeURIComponent(msgText)}`;
+      }
+    }
+
+    if (shopSelect) shopSelect.addEventListener("change", rebuildWhatsAppOrder);
+    if (langSelect) langSelect.addEventListener("change", rebuildWhatsAppOrder);
+    document.querySelectorAll(".cc-wa-item-cb, .cc-wa-item-qty").forEach((el) => {
+      el.addEventListener("change", rebuildWhatsAppOrder);
+      el.addEventListener("input", rebuildWhatsAppOrder);
+    });
+    rebuildWhatsAppOrder();
+  })();
+</script>
 {% endblock %}

@@ -3,6 +3,7 @@
 import re
 from database.db import db_session
 from database.models import list_scraped_fertilizers, list_shop_inventory
+from disease_detection.ann_engine import score_fertilizer_suitability_ann
 from fertilizer_recommendation.scraper import DEFAULT_FALLBACK_IMAGE, get_fertilizer_image_map
 
 
@@ -651,6 +652,9 @@ def generate_recommendation(
     db_path=None,
     symptom_profile=None,
     pest_result=None,
+    ann_result=None,
+    land_area=None,
+    land_unit="Acres",
 ):
     """
     Generate separated Disease Treatment and Nutrient/Fertilizer Guidance
@@ -778,6 +782,17 @@ def generate_recommendation(
         desc_reason = primary_offer.get("description_match_reason") or (
             f"Calibrated for {crop} at {severity_percentage}% ({severity_category}) based on nutrient stress profile."
         )
+        suit_pct, ann_reason = score_fertilizer_suitability_ann(
+            fertilizer_name=(prod or {}).get("name") or (primary_offer.get("fertilizer_key") or fname),
+            category=(prod or {}).get("category") or "",
+            crop=crop,
+            severity_category=severity_category,
+            is_healthy=is_healthy,
+            growth_stage=crop_growth_stage,
+            soil_nutrients=soil_nutrients,
+            pest_detected=bool(pest_result and pest_result.get("pest_detected")),
+            ann_result=ann_result,
+        )
 
         if prod:
             price_val = float(prod.get("selling_price") or primary_offer.get("price") or 0)
@@ -800,6 +815,8 @@ def generate_recommendation(
                     "web_price": primary_offer.get("price") or round(price_val, 2),
                     "description": primary_offer.get("description") or prod.get("description") or "",
                     "description_match_reason": desc_reason,
+                    "suitability_pct": suit_pct,
+                    "ann_suitability_reason": ann_reason,
                     "matched_crop": crop,
                     "matched_severity": f"{severity_percentage}% ({severity_category})",
                     "web_offers": web_offers[:3],
@@ -825,6 +842,8 @@ def generate_recommendation(
                     "web_price": float(primary_offer.get("price", 0)),
                     "description": primary_offer.get("description", ""),
                     "description_match_reason": desc_reason,
+                    "suitability_pct": suit_pct,
+                    "ann_suitability_reason": ann_reason,
                     "matched_crop": crop,
                     "matched_severity": f"{severity_percentage}% ({severity_category})",
                     "web_offers": web_offers[:3],
@@ -833,6 +852,8 @@ def generate_recommendation(
         for offer in web_offers[:3]:
             if offer not in web_listings:
                 web_listings.append(offer)
+
+    matched_products.sort(key=lambda p: (-int(p.get("suitability_pct") or 0), not bool(p.get("in_stock"))))
 
     # Supplement web_listings with top remaining crop-valid scraped items so multi-site comparisons stay rich
     for srow in scored_scraped:
@@ -870,6 +891,9 @@ def generate_recommendation(
     inferred_display = (symptom_profile or {}).get("dominant_pattern")
     disease_label = effective_disease or (f"OpenCV Symptom Profile: {inferred_display}" if inferred_display else "Severity-Matched Crop Advisory")
 
+    area_ctx = f" (Plot: {land_area} {land_unit})" if land_area else ""
+    qty_note = (db_specific["recommended_quantity_note"] if db_specific else rule["quantity_note"]) + area_ctx
+
     return {
         "crop": crop,
         "disease": disease_label,
@@ -878,6 +902,7 @@ def generate_recommendation(
         "severity_percentage": severity_percentage,
         "severity_category": severity_category,
         "symptom_profile": symptom_profile or {},
+        "ann_analysis": ann_result or {},
         "pest_analysis": pest_result or {},
         "agronomic_notice": (
             "Fertilizer supports plant nutrition and stress recovery matched to your crop, disease severity, and pest impact; "
@@ -887,7 +912,7 @@ def generate_recommendation(
         "nutrient_management": {
             "rationale": db_specific["nutrient_rationale"] if db_specific else rule["nutrient_rationale"],
             "application_guidance": db_specific["application_guidance"] if db_specific else rule["application_guidance"],
-            "recommended_quantity_note": db_specific["recommended_quantity_note"] if db_specific else rule["quantity_note"],
+            "recommended_quantity_note": qty_note,
             "soil_and_stage_notes": soil_notes,
             "soil_npk_summary": npk_summary,
             "core_npk_suitability": core_npk,

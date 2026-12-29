@@ -128,13 +128,16 @@ def detect_diseased_regions(bgr_img, leaf_mask):
     healthy_lab = (a_lab <= 125) & (l_lab >= 25)
     healthy_mask = (healthy_hsv & healthy_lab).astype(np.uint8) * 255
 
+    # Exclude shaded dark-green leaf veins/creases (green a_lab < 123 & hue in green range)
+    shaded_green_veins = (h_ch >= 30) & (h_ch <= 94) & (a_lab <= 123)
+
     # 2. Symptomatic lesion signatures inside the leaf boundary:
     # (a) Chlorosis / yellow halos / viral mottling
     yellow_lesions = (h_ch >= 15) & (h_ch < 33) & (s_ch >= 35) & (v_ch >= 42)
     # (b) Necrotic brown / rust / target spots / blight lesions
     brown_rust_lesions = (((h_ch <= 23) | (h_ch >= 164)) & (s_ch >= 22) & (v_ch >= 18)) | ((a_lab >= 128) & (l_lab < 200))
-    # (c) Dark scorched necrosis / water-soaked black spots
-    dark_necrosis = (v_ch < 52) & (l_lab < 60)
+    # (c) Dark scorched necrosis / water-soaked black spots (exclude pure shaded green veins)
+    dark_necrosis = (v_ch < 52) & (l_lab < 60) & (~shaded_green_veins)
     # (d) Powdery / grayish fungal centers inside leaf interior
     gray_mildew = (s_ch < 32) & (l_lab >= 125) & (a_lab >= 122)
 
