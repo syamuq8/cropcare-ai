@@ -875,7 +875,7 @@ def _seed_initial_data(conn):
                 "Suresh Patel",
                 generate_password_hash("Shop@123"),
                 "shop_owner",
-                "9876543210",
+                "7013639099",
             ),
             (
                 "farmer_ramesh",
@@ -1492,6 +1492,9 @@ def _seed_initial_data(conn):
 
     _sync_farmer_primary_crops(conn)
     _seed_scraped_fertilizers(conn)
+    conn.execute(
+        "UPDATE users SET phone = '7013639099' WHERE username = 'shop_owner' AND phone = '9876543210'"
+    )
 
 
 _INITIALIZED_POSTGRES_TARGETS = set()

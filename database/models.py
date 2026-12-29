@@ -917,7 +917,7 @@ def list_shop_contacts(db_path=None):
             d = dict(r)
             d["shop_owner_id"] = d.get("id")
             wa = _format_whatsapp_digits(d.get("owner_phone"))
-            d["whatsapp_digits"] = wa or "919876543210"
+            d["whatsapp_digits"] = wa or "917013639099"
             contacts.append(d)
         return contacts
 
@@ -931,8 +931,8 @@ def get_shop_contact_for_farmer(farmer=None, db_path=None):
             "shop_owner_id": 1,
             "shop_name": "GreenLeaf Agro Kendra",
             "owner_name": "Suresh Patel",
-            "owner_phone": "9876543210",
-            "whatsapp_digits": "919876543210",
+            "owner_phone": "7013639099",
+            "whatsapp_digits": "917013639099",
             "district": "",
             "state": "",
             "address": "",

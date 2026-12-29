@@ -1306,7 +1306,7 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     assert "14-24-12-7 Feedforward MLP ANN" in scan_html
     assert "AI Match" in scan_html
     assert 'id="ccListenReportBtn"' in scan_html
-    assert "https://wa.me/919876543210" in scan_html
+    assert "https://wa.me/917013639099" in scan_html
 
     # 4. Farmer Portal shows Shop Owner WhatsApp Order Helper & Telugu Voice AI controls
     client.get("/logout", follow_redirects=True)
@@ -1314,8 +1314,8 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     farmer_html = client.get("/farmer/dashboard").data.decode("utf-8")
     assert "WhatsApp Fertilizer Order Helper" in farmer_html
     assert "GreenLeaf Agro Kendra" in farmer_html
-    assert "919876543210" in farmer_html
-    assert "https://wa.me/919876543210" in farmer_html
+    assert "917013639099" in farmer_html
+    assert "https://wa.me/917013639099" in farmer_html
     assert 'id="ccWaOrderBtn"' in farmer_html
     assert 'id="ccWaPreviewBox"' in farmer_html
     assert 'id="ccAiFab"' in farmer_html
@@ -1330,7 +1330,7 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     ai_te_data = ai_te.get_json()
     assert ai_te_data["detected_lang"] == "te"
     assert "గ్రీన్‌లీఫ్" in ai_te_data["reply"] or "GreenLeaf" in ai_te_data["reply"]
-    assert ai_te_data["whatsapp_order_url"].startswith("https://wa.me/919876543210")
+    assert ai_te_data["whatsapp_order_url"].startswith("https://wa.me/917013639099")
 
     ai_en = client.post(
         "/api/ai-assistant",
@@ -1346,7 +1346,7 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     voice_data = voice_te.get_json()
     assert voice_data["lang"] == "te"
     assert "పంట" in voice_data["voice_text"]
-    assert voice_data["whatsapp_order_url"].startswith("https://wa.me/919876543210")
+    assert voice_data["whatsapp_order_url"].startswith("https://wa.me/917013639099")
 
     # 6. Verify PDF report with ANN Engine row still generates valid PDF
     pdf_resp = client.get("/reports/1/download")

@@ -17,7 +17,7 @@ def build_whatsapp_order_url(
     shop_contact=None,
 ):
     """Build a direct wa.me URL pre-filled with the farmer's fertilizer order to the Shop Owner."""
-    digits = "".join(ch for ch in str(whatsapp_digits or "") if ch.isdigit()) or "919876543210"
+    digits = "".join(ch for ch in str(whatsapp_digits or "") if ch.isdigit()) or "917013639099"
     if len(digits) == 10:
         digits = f"91{digits}"
 
@@ -169,8 +169,8 @@ def answer_agronomy_query(query, ui_lang="en", farmer=None, latest_analysis=None
     shop = shop_contact or {
         "shop_name": "GreenLeaf Agro Kendra",
         "owner_name": "Suresh Patel",
-        "whatsapp_digits": "919876543210",
-        "owner_phone": "9876543210",
+        "whatsapp_digits": "917013639099",
+        "owner_phone": "7013639099",
     }
 
     rec = (latest_analysis or {}).get("recommendation") or {}
