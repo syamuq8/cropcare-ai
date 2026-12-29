@@ -788,6 +788,10 @@ def _sync_farmer_primary_crops(conn):
 
 def _seed_initial_data(conn):
     """Populate default users, crops, diseases, fertilizers, verified recommendations, and shop stock."""
+    # Ensure default seeded shop owner WhatsApp number reflects configured shop phone on existing DBs too
+    conn.execute(
+        "UPDATE users SET phone = '7013639099' WHERE username = 'shop_owner' AND (phone IS NULL OR phone = '' OR phone = '9876543210')"
+    )
     # Fast-path exit on already-initialized databases (saves ~40 round-trips per serverless cold start)
     user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     if user_count > 0:
