@@ -296,6 +296,40 @@ def test_full_web_workflow_auth_farmer_upload_pdf_billing_history_admin(test_env
     )
     assert bill_resp.status_code == 200
     assert b"BILL-" in bill_resp.data
+    assert b"/billing/1/print" in bill_resp.data
+    assert b"/billing/1/pdf" in bill_resp.data
+    assert b"issueAndPrintBillBtn" in bill_resp.data
+    assert b"printDraftBillBtn" in bill_resp.data
+
+    # 8B. Print HTML Invoice & PDF Invoice for every bill + Issue & Print Bill redirect
+    bill_print_resp = client.get("/billing/1/print")
+    assert bill_print_resp.status_code == 200
+    assert b"Customer Fertilizer Bill" in bill_print_resp.data
+    assert b"printInvoiceNowBtn" in bill_print_resp.data
+
+    bill_pdf_resp = client.get("/billing/1/pdf")
+    assert bill_pdf_resp.status_code == 200
+    assert bill_pdf_resp.mimetype == "application/pdf"
+    assert bill_pdf_resp.data[:4] == b"%PDF"
+
+    shop_dash_resp = client.get("/shop/dashboard")
+    assert b"/billing/1/print" in shop_dash_resp.data
+
+    issue_print_resp = client.post(
+        "/billing/create",
+        data={
+            "farmer_id": "1",
+            "payment_method": "Cash",
+            "discount": "0",
+            "fertilizer_id[]": ["1"],
+            "quantity[]": ["1"],
+            "action": "issue_print",
+        },
+        follow_redirects=True,
+    )
+    assert issue_print_resp.status_code == 200
+    assert b"Customer Fertilizer Bill" in issue_print_resp.data
+    assert b"window.print()" in issue_print_resp.data
 
     # 9. Logout and verify Admin login & dashboard (Module 1 & 2)
     client.get("/logout", follow_redirects=True)

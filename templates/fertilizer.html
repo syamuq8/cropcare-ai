@@ -76,9 +76,17 @@
           </div>
         </div>
 
-        <button type="submit" class="btn btn-agri w-100 mt-3">
-          <i class="bi bi-check2-circle me-1"></i>{{ t('issue_bill') }}
-        </button>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="submit" name="action" value="issue" class="btn btn-agri flex-grow-1">
+            <i class="bi bi-check2-circle me-1"></i>{{ t('issue_bill') }}
+          </button>
+          <button type="submit" name="action" value="issue_print" class="btn btn-outline-success fw-semibold" id="issueAndPrintBillBtn">
+            <i class="bi bi-printer-fill me-1"></i>{{ t('issue_print_bill') }}
+          </button>
+          <button type="button" id="printDraftBillBtn" class="btn btn-outline-agri">
+            <i class="bi bi-receipt me-1"></i>{{ t('print_draft_btn') }}
+          </button>
+        </div>
       </form>
     </div>
   </div>
@@ -264,7 +272,7 @@
   <h6 class="fw-bold text-success-emphasis mb-3"><i class="bi bi-clock-history me-2"></i>{{ t('purchase_history') }}</h6>
   <div class="table-responsive">
     <table class="table table-sm table-agri mb-0">
-      <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('items_sold') }}</th><th>{{ t('payment_col') }}</th><th>{{ t('total_incl_gst') }}</th><th>{{ t('date') }}</th></tr></thead>
+      <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('items_sold') }}</th><th>{{ t('payment_col') }}</th><th>{{ t('total_incl_gst') }}</th><th>{{ t('date') }}</th><th>{{ t('actions') }}</th></tr></thead>
       <tbody>
         {% for s in sales %}
         <tr>
@@ -278,9 +286,21 @@
           <td><span class="badge bg-light text-dark border">{{ tr_term(s.payment_method) }}</span></td>
           <td class="fw-bold text-success">₹{{ "%.2f"|format(s.total_amount) }}</td>
           <td class="small text-muted">{{ s.created_at }}</td>
+          <td class="text-nowrap">
+            <div class="d-flex gap-1">
+              <a href="{{ url_for('print_sale_bill', sale_id=s.id, auto=1) }}" target="_blank" rel="noopener noreferrer"
+                 class="btn btn-sm btn-outline-agri cc-bill-print-btn" data-no-loader="true" title="{{ t('print_bill_btn') }}">
+                <i class="bi bi-printer-fill me-1"></i>{{ t('print_bill_btn') }}
+              </a>
+              <a href="{{ url_for('download_sale_bill_pdf', sale_id=s.id) }}" download data-no-loader="true"
+                 class="btn btn-sm btn-agri cc-bill-pdf-btn" title="{{ t('bill_pdf_btn') }}">
+                <i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF
+              </a>
+            </div>
+          </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-center text-muted py-4">{{ t('no_bills_yet') }}</td></tr>
+        <tr><td colspan="7" class="text-center text-muted py-4">{{ t('no_bills_yet') }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -317,4 +337,68 @@
   </div>
 </div>
 {% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const printDraftBtn = document.getElementById("printDraftBillBtn");
+    if (!printDraftBtn) return;
+
+    printDraftBtn.addEventListener("click", () => {
+      const form = printDraftBtn.closest("form");
+      if (!form) return;
+      const farmerSel = form.querySelector('select[name="farmer_id"]');
+      const farmerLabel = farmerSel && farmerSel.selectedIndex >= 0
+        ? farmerSel.options[farmerSel.selectedIndex].textContent.trim()
+        : "Walk-In Farmer";
+      const paySel = form.querySelector('select[name="payment_method"]');
+      const payMethod = paySel ? paySel.value : "Cash";
+      const discount = document.getElementById("billDiscountInput")?.value || "0";
+      const subtotal = document.getElementById("billSubtotalDisplay")?.textContent || "₹0.00";
+      const gst = document.getElementById("billGstDisplay")?.textContent || "₹0.00";
+      const grandTotal = document.getElementById("billTotalDisplay")?.textContent || "₹0.00";
+
+      const rowsHtml = [];
+      form.querySelectorAll("#billingItemsBody tr").forEach((tr, idx) => {
+        const sel = tr.querySelector(".bill-fert-select");
+        const name = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].textContent.trim() : "Product";
+        const qty = tr.querySelector(".bill-qty-input")?.value || "1";
+        const unitPrice = tr.querySelector(".bill-unit-price")?.textContent || "₹0.00";
+        const lineTotal = tr.querySelector(".bill-line-total")?.textContent || "₹0.00";
+        rowsHtml.push(
+          `<tr><td style="text-align:center;">${idx + 1}</td><td>${name.replace(/</g, "&lt;")}</td>` +
+          `<td style="text-align:center;">${qty}</td><td style="text-align:right;">${unitPrice}</td>` +
+          `<td style="text-align:right;font-weight:700;">${lineTotal}</td></tr>`
+        );
+      });
+
+      const win = window.open("", "_blank", "width=840,height=680");
+      if (!win) {
+        window.print();
+        return;
+      }
+      win.document.write(
+        `<!DOCTYPE html><html><head><title>CropCare AI — Customer Bill Print</title>` +
+        `<style>body{font-family:Segoe UI,Arial,sans-serif;padding:24px;color:#1e293b}h2{margin:0;color:#1b5e20}` +
+        `.hdr{background:#1b5e20;color:#fff;padding:16px 20px;border-radius:10px;margin-bottom:18px}` +
+        `table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #a5d6a7;padding:8px 10px;font-size:13px}` +
+        `th{background:#e8f5e9;color:#14532d;text-align:left}.tot{margin-top:14px;width:280px;margin-left:auto}` +
+        `.tot td{border:none;padding:4px 8px}.grand{font-size:16px;font-weight:700;color:#1b5e20;border-top:2px solid #a5d6a7!important}</style></head>` +
+        `<body><div class="hdr"><h2 style="color:#fff;">CropCare AI — Customer Fertilizer Bill</h2>` +
+        `<div style="font-size:12px;margin-top:4px;">Date: ${new Date().toLocaleString()} | Payment: ${payMethod}</div></div>` +
+        `<div style="font-size:13px;margin-bottom:10px;"><strong>Farmer:</strong> ${farmerLabel.replace(/</g, "&lt;")}</div>` +
+        `<table><thead><tr><th style="text-align:center;">#</th><th>Fertilizer</th><th style="text-align:center;">Qty</th>` +
+        `<th style="text-align:right;">Unit Price</th><th style="text-align:right;">Line Total</th></tr></thead>` +
+        `<tbody>${rowsHtml.join("")}</tbody></table>` +
+        `<table class="tot"><tr><td>Subtotal:</td><td style="text-align:right;"><strong>${subtotal}</strong></td></tr>` +
+        `<tr><td>Discount:</td><td style="text-align:right;">- ₹${discount}</td></tr>` +
+        `<tr><td>GST (5%):</td><td style="text-align:right;"><strong>${gst}</strong></td></tr>` +
+        `<tr><td class="grand">Grand Total:</td><td class="grand" style="text-align:right;">${grandTotal}</td></tr></table>` +
+        `<script>window.onload=function(){setTimeout(function(){window.print();},200);};<\/script></body></html>`
+      );
+      win.document.close();
+    });
+  })();
+</script>
 {% endblock %}

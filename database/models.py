@@ -1523,6 +1523,41 @@ def list_sales_history(shop_owner_id=None, db_path=None):
         return sales
 
 
+def get_sale_by_id(sale_id, db_path=None):
+    """Fetch a single fertilizer sale bill with shop, farmer, and line-item details for printing/PDF."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT s.*, f.farmer_name, f.mobile_number, f.village, f.district AS farmer_district,
+                   f.crop AS farmer_crop, f.land_area, f.land_unit,
+                   so.shop_name, so.address AS shop_address, so.district AS shop_district,
+                   so.state AS shop_state, so.gst_number,
+                   u.full_name AS owner_name, u.phone AS owner_phone
+            FROM sales s
+            JOIN farmers f ON f.id = s.farmer_id
+            JOIN shop_owners so ON so.id = s.shop_owner_id
+            LEFT JOIN users u ON u.id = so.user_id
+            WHERE s.id = ?
+            """,
+            (sale_id,),
+        ).fetchone()
+        if not row:
+            return None
+        sale = dict(row)
+        txs = conn.execute(
+            """
+            SELECT t.*, f.name AS fertilizer_name, f.unit, f.npk_ratio
+            FROM transactions t
+            JOIN fertilizers f ON f.id = t.fertilizer_id
+            WHERE t.sale_id = ?
+            ORDER BY t.id ASC
+            """,
+            (sale_id,),
+        ).fetchall()
+        sale["items"] = [dict(t) for t in txs]
+        return sale
+
+
 # ---------------------------------------------------------------------------
 # Disease Analysis & History
 # ---------------------------------------------------------------------------

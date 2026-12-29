@@ -624,3 +624,172 @@ def generate_whatsapp_order_receipt_pdf(receipt_data):
 
     doc.build(elements)
     return buf.getvalue()
+
+
+def generate_sale_bill_pdf(sale_record):
+    """Generate a cleanly aligned customer fertilizer invoice PDF bytes for a saved sale bill."""
+    import io
+
+    buf = io.BytesIO()
+    bill_no = sale_record.get("bill_number") or f"BILL-{sale_record.get('id', '0')}"
+    created_ts = str(sale_record.get("created_at") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        rightMargin=32,
+        leftMargin=32,
+        topMargin=28,
+        bottomMargin=28,
+        title=f"Customer Fertilizer Bill - {bill_no}",
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "BillTitle", parent=styles["Heading1"], fontSize=15.5, textColor=colors.white, leading=19
+    )
+    sub_style = ParagraphStyle(
+        "BillSub", parent=styles["Normal"], fontSize=9.0, textColor=colors.HexColor("#DCFCE7"), leading=12
+    )
+    cell_style = ParagraphStyle("BillCell", parent=styles["Normal"], fontSize=8.8, textColor=DARK_TEXT, leading=12)
+    cell_center = ParagraphStyle("BillCenter", parent=cell_style, alignment=1)
+    cell_right = ParagraphStyle("BillRight", parent=cell_style, alignment=2)
+    small_muted = ParagraphStyle("BillMuted", parent=styles["Normal"], fontSize=8.0, textColor=MUTED_TEXT, leading=11)
+
+    elements = []
+    banner = Table(
+        [
+            [
+                Paragraph(f"{sale_record.get('shop_name', 'GreenLeaf Agro Kendra')} — Tax Invoice / Bill", title_style),
+                Paragraph(f"<b>Bill No:</b> {bill_no}<br/><b>Date:</b> {created_ts}", sub_style),
+            ],
+            [
+                Paragraph(
+                    f"GSTIN: {sale_record.get('gst_number') or 'N/A'} | Payment: {sale_record.get('payment_method', 'Cash')} ({sale_record.get('payment_status', 'Paid')})",
+                    sub_style,
+                ),
+                "",
+            ],
+        ],
+        colWidths=[4.7 * inch, 2.5 * inch],
+    )
+    banner.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), DARK_GREEN),
+                ("SPAN", (0, 1), (1, 1)),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    elements.append(banner)
+    elements.append(Spacer(1, 10))
+
+    meta_table = Table(
+        [
+            [
+                Paragraph("<b>Billed By (Fertilizer Shop)</b>", cell_style),
+                Paragraph("<b>Billed To (Farmer)</b>", cell_style),
+            ],
+            [
+                Paragraph(
+                    f"<b>{sale_record.get('shop_name', 'GreenLeaf Agro Kendra')}</b><br/>"
+                    f"Proprietor: {sale_record.get('owner_name', '-')}<br/>"
+                    f"Phone / WhatsApp: {sale_record.get('owner_phone', '7013639099')}<br/>"
+                    f"{sale_record.get('shop_address', '')}, {sale_record.get('shop_district', '')}, {sale_record.get('shop_state', '')}",
+                    cell_style,
+                ),
+                Paragraph(
+                    f"<b>{sale_record.get('farmer_name', '-')}</b><br/>"
+                    f"Mobile: {sale_record.get('mobile_number', '-')}<br/>"
+                    f"Village / Dist: {sale_record.get('village', '-')}, {sale_record.get('farmer_district', '-')}<br/>"
+                    f"Crop: {sale_record.get('farmer_crop', '-')} ({sale_record.get('land_area', '-')} {sale_record.get('land_unit', 'Acres')})",
+                    cell_style,
+                ),
+            ],
+        ],
+        colWidths=[3.6 * inch, 3.6 * inch],
+    )
+    meta_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), LIGHT_GREEN),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
+                ("PADDING", (0, 0), (-1, -1), 7),
+            ]
+        )
+    )
+    elements.append(meta_table)
+    elements.append(Spacer(1, 10))
+
+    rows = [
+        [
+            Paragraph("<font color='white'><b>#</b></font>", cell_center),
+            Paragraph("<font color='white'><b>Fertilizer Product &amp; NPK</b></font>", cell_style),
+            Paragraph("<font color='white'><b>Qty</b></font>", cell_center),
+            Paragraph("<font color='white'><b>Unit Price (INR)</b></font>", cell_right),
+            Paragraph("<font color='white'><b>Line Total (INR)</b></font>", cell_right),
+        ]
+    ]
+    for idx, it in enumerate(sale_record.get("items") or [], start=1):
+        qty = float(it.get("quantity") or 0)
+        unit = it.get("unit") or "kg"
+        npk = it.get("npk_ratio") or "-"
+        rows.append(
+            [
+                Paragraph(str(idx), cell_center),
+                Paragraph(f"<b>{it.get('fertilizer_name', '-')}</b><br/><font size=7 color='#475569'>NPK: {npk}</font>", cell_style),
+                Paragraph(f"{qty:g} {unit}", cell_center),
+                Paragraph(f"{float(it.get('unit_price') or 0):,.2f}", cell_right),
+                Paragraph(f"<b>{float(it.get('line_total') or 0):,.2f}</b>", cell_right),
+            ]
+        )
+
+    item_table = Table(rows, colWidths=[0.45 * inch, 3.30 * inch, 1.05 * inch, 1.15 * inch, 1.25 * inch])
+    t_style = [
+        ("BACKGROUND", (0, 0), (-1, 0), DARK_GREEN),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
+        ("PADDING", (0, 0), (-1, -1), 6),
+    ]
+    for r_i in range(1, len(rows)):
+        t_style.append(("BACKGROUND", (0, r_i), (-1, r_i), LIGHT_GREEN if r_i % 2 == 0 else colors.white))
+    item_table.setStyle(TableStyle(t_style))
+    elements.append(item_table)
+    elements.append(Spacer(1, 8))
+
+    subtotal = float(sale_record.get("subtotal") or 0)
+    discount = float(sale_record.get("discount") or 0)
+    tax = float(sale_record.get("tax_amount") or 0)
+    total = float(sale_record.get("total_amount") or 0)
+    totals_table = Table(
+        [
+            ["", Paragraph("Subtotal:", cell_right), Paragraph(f"INR {subtotal:,.2f}", cell_right)],
+            ["", Paragraph("Discount:", cell_right), Paragraph(f"- INR {discount:,.2f}", cell_right)],
+            ["", Paragraph("GST (5%):", cell_right), Paragraph(f"INR {tax:,.2f}", cell_right)],
+            ["", Paragraph("<b>Grand Total Payable:</b>", cell_right), Paragraph(f"<b>INR {total:,.2f}</b>", cell_right)],
+        ],
+        colWidths=[3.8 * inch, 2.15 * inch, 1.25 * inch],
+    )
+    totals_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (1, 3), (2, 3), LIGHT_GREEN),
+                ("BOX", (1, 0), (2, 3), 0.7, BORDER_GREEN),
+                ("INNERGRID", (1, 0), (2, 3), 0.4, BORDER_GREEN),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elements.append(totals_table)
+    elements.append(Spacer(1, 14))
+    elements.append(Paragraph("<i>Generated by CropCare AI Fertilizer Shop Billing Module. Thank you for visiting!</i>", small_muted))
+
+    doc.build(elements)
+    return buf.getvalue()

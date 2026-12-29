@@ -49,6 +49,7 @@ from database.models import (
     get_default_shop_owner,
     get_farmer_by_id,
     get_farmer_by_user_id,
+    get_sale_by_id,
     get_shop_contact_for_farmer,
     get_user_by_id,
     list_analysis_history,
@@ -81,7 +82,7 @@ from disease_detection.predict import get_model_status, predict_plant_disease
 from disease_detection.preprocessing import preprocess_leaf_image
 from fertilizer_recommendation.recommendation import generate_recommendation
 from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
-from reports.pdf_generator import generate_analysis_pdf, generate_whatsapp_order_receipt_pdf
+from reports.pdf_generator import generate_analysis_pdf, generate_sale_bill_pdf, generate_whatsapp_order_receipt_pdf
 from severity_detection.severity import analyze_disease_severity
 from pest_detection import detect_pests_in_image, get_pest_catalog_list
 from ai_assistant import answer_agronomy_query, build_report_voice_summary, build_whatsapp_order_url
@@ -1314,7 +1315,7 @@ def create_app(test_config=None):
             for fid, qty in zip(fert_ids, quantities):
                 if fid and qty and float(qty) > 0:
                     items.append({"fertilizer_id": int(fid), "quantity": float(qty)})
-            _, bill_no = create_sale_bill(
+            sale_id, bill_no = create_sale_bill(
                 shop_owner_id=shop_id,
                 farmer_id=farmer_id,
                 items=items,
@@ -1324,9 +1325,44 @@ def create_app(test_config=None):
                 db_path=db_path,
             )
             flash(f"Customer bill {bill_no} generated and stock updated!", "success")
+            if request.form.get("action") == "issue_print":
+                return redirect(url_for("print_sale_bill", sale_id=sale_id, auto=1))
         except Exception as exc:
             flash(f"Billing failed: {exc}", "danger")
         return redirect(url_for("fertilizer_management"))
+
+    @app.route("/billing/<int:sale_id>/print")
+    @role_required("shop_owner", "admin")
+    def print_sale_bill(sale_id):
+        db_path = app.config.get("DATABASE_PATH")
+        sale = get_sale_by_id(sale_id, db_path=db_path)
+        if not sale:
+            abort(404)
+        if session.get("role") == "shop_owner":
+            active_shop = _active_shop_owner_id()
+            if active_shop and sale["shop_owner_id"] != active_shop:
+                abort(403)
+        auto_print = request.args.get("auto") in ("1", "true", "yes")
+        return render_template("bill_receipt.html", sale=sale, auto_print=auto_print)
+
+    @app.route("/billing/<int:sale_id>/pdf")
+    @role_required("shop_owner", "admin")
+    def download_sale_bill_pdf(sale_id):
+        db_path = app.config.get("DATABASE_PATH")
+        sale = get_sale_by_id(sale_id, db_path=db_path)
+        if not sale:
+            abort(404)
+        if session.get("role") == "shop_owner":
+            active_shop = _active_shop_owner_id()
+            if active_shop and sale["shop_owner_id"] != active_shop:
+                abort(403)
+        pdf_bytes = generate_sale_bill_pdf(sale)
+        return send_file(
+            io.BytesIO(pdf_bytes),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{sale['bill_number']}.pdf",
+        )
 
     # ------------------------------------------------------------------
     # History & Filtering (Module 11)

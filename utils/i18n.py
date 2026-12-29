@@ -437,6 +437,10 @@ TRANSLATIONS = {
         "wa_qty_col": "Qty",
         "wa_rate_total_col": "Amount",
         "wa_overall_pct_lbl": "Need / Dose % Preset",
+        "issue_print_bill": "Issue & Print Bill",
+        "print_bill_btn": "Print Bill",
+        "print_draft_btn": "Print Preview",
+        "bill_pdf_btn": "Download Bill PDF",
     },
     "te": {
         # Brand & Navigation
@@ -865,6 +869,10 @@ TRANSLATIONS = {
         "wa_qty_col": "పరిమాణం",
         "wa_rate_total_col": "మొత్తం",
         "wa_overall_pct_lbl": "డోస్ % ఎంపిక",
+        "issue_print_bill": "బిల్లు జారీ & ప్రింట్",
+        "print_bill_btn": "ప్రింట్ బిల్లు",
+        "print_draft_btn": "ప్రింట్ ప్రివ్యూ",
+        "bill_pdf_btn": "బిల్లు PDF",
     },
     "hi": {
         # Brand & Navigation
@@ -1293,6 +1301,10 @@ TRANSLATIONS = {
         "wa_qty_col": "मात्रा",
         "wa_rate_total_col": "राशि",
         "wa_overall_pct_lbl": "मात्रा % प्रीसेट",
+        "issue_print_bill": "बिल जारी एवं प्रिंट करें",
+        "print_bill_btn": "बिल प्रिंट करें",
+        "print_draft_btn": "प्रिंट प्रीव्यू",
+        "bill_pdf_btn": "बिल PDF डाउनलोड",
     },
 }
 

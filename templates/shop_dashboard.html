@@ -123,7 +123,7 @@
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-agri mb-0">
-          <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('grand_total') }}</th><th>{{ t('date') }}</th></tr></thead>
+          <thead><tr><th>{{ t('bill_number') }}</th><th>{{ t('farmer') }}</th><th>{{ t('grand_total') }}</th><th>{{ t('date') }}</th><th>{{ t('actions') }}</th></tr></thead>
           <tbody>
             {% for s in sales %}
             <tr>
@@ -131,9 +131,19 @@
               <td>{{ s.farmer_name }}</td>
               <td class="fw-bold text-success">₹{{ "%.2f"|format(s.total_amount) }}</td>
               <td class="small text-muted">{{ s.created_at }}</td>
+              <td class="text-nowrap">
+                <a href="{{ url_for('print_sale_bill', sale_id=s.id, auto=1) }}" target="_blank" rel="noopener noreferrer"
+                   class="btn btn-sm btn-outline-agri py-0 px-2" data-no-loader="true" title="{{ t('print_bill_btn') }}">
+                  <i class="bi bi-printer-fill"></i>
+                </a>
+                <a href="{{ url_for('download_sale_bill_pdf', sale_id=s.id) }}" download data-no-loader="true"
+                   class="btn btn-sm btn-agri py-0 px-2" title="{{ t('bill_pdf_btn') }}">
+                  <i class="bi bi-file-earmark-pdf-fill"></i>
+                </a>
+              </td>
             </tr>
             {% else %}
-            <tr><td colspan="4" class="text-center text-muted py-4">-</td></tr>
+            <tr><td colspan="5" class="text-center text-muted py-4">-</td></tr>
             {% endfor %}
           </tbody>
         </table>
