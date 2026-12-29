@@ -369,3 +369,258 @@ def generate_analysis_pdf(analysis_record, output_dir=None):
 
     doc.build(elements)
     return pdf_path
+
+
+def generate_whatsapp_order_receipt_pdf(receipt_data):
+    """
+    Build a cleanly aligned PDF bill receipt for a Farmer WhatsApp Fertilizer Order
+    and return raw PDF bytes ready for Flask send_file(io.BytesIO(...)).
+    """
+    import io
+
+    buf = io.BytesIO()
+    order_no = receipt_data.get("order_no") or f"WA-ORD-{datetime.now().strftime('%Y%m%d%H%M')}"
+    generated_ts = receipt_data.get("created_at") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        rightMargin=32,
+        leftMargin=32,
+        topMargin=28,
+        bottomMargin=28,
+        title=f"WhatsApp Fertilizer Order Receipt - {order_no}",
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "WaTitle",
+        parent=styles["Heading1"],
+        fontSize=15.5,
+        textColor=colors.white,
+        leading=19,
+    )
+    sub_style = ParagraphStyle(
+        "WaSub",
+        parent=styles["Normal"],
+        fontSize=9.0,
+        textColor=colors.HexColor("#DCFCE7"),
+        leading=12,
+    )
+    section_style = ParagraphStyle(
+        "WaSec",
+        parent=styles["Heading2"],
+        fontSize=11,
+        textColor=DARK_GREEN,
+        spaceBefore=10,
+        spaceAfter=5,
+    )
+    cell_style = ParagraphStyle(
+        "WaCell",
+        parent=styles["Normal"],
+        fontSize=8.6,
+        textColor=DARK_TEXT,
+        leading=11.5,
+    )
+    cell_right = ParagraphStyle(
+        "WaCellRight",
+        parent=cell_style,
+        alignment=2,
+    )
+    cell_center = ParagraphStyle(
+        "WaCellCenter",
+        parent=cell_style,
+        alignment=1,
+    )
+    small_muted = ParagraphStyle(
+        "WaSmallMuted",
+        parent=styles["Normal"],
+        fontSize=8.0,
+        textColor=MUTED_TEXT,
+        leading=10.5,
+    )
+
+    elements = []
+
+    # 1. Banner Header
+    banner = Table(
+        [
+            [
+                Paragraph("CropCare AI — WhatsApp Fertilizer Order Bill Receipt", title_style),
+                Paragraph(f"<b>Receipt No:</b> {order_no}<br/><b>Date:</b> {generated_ts}", sub_style),
+            ],
+            [
+                Paragraph("Verified Agri-Shop Order Estimate & Selected Dosage Schedule", sub_style),
+                "",
+            ],
+        ],
+        colWidths=[4.7 * inch, 2.5 * inch],
+    )
+    banner.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), DARK_GREEN),
+                ("SPAN", (0, 1), (1, 1)),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    elements.append(banner)
+    elements.append(Spacer(1, 10))
+
+    # 2. Shop Owner & Farmer Alignment Grid
+    shop = receipt_data.get("shop") or {}
+    farmer = receipt_data.get("farmer") or {}
+    analysis_code = receipt_data.get("analysis_code") or "Direct Shop Selection"
+    disease_label = receipt_data.get("disease") or "-"
+    severity_label = receipt_data.get("severity") or "-"
+
+    meta_table = Table(
+        [
+            [
+                Paragraph("<b>Fertilizer Shop Details (Recipient)</b>", cell_style),
+                Paragraph("<b>Farmer & Crop Profile</b>", cell_style),
+            ],
+            [
+                Paragraph(
+                    f"<b>Shop Name:</b> {shop.get('shop_name', 'GreenLeaf Agro Kendra')}<br/>"
+                    f"<b>Owner:</b> {shop.get('owner_name', 'Suresh Patel')}<br/>"
+                    f"<b>WhatsApp No:</b> +{shop.get('whatsapp_digits', '917013639099')}<br/>"
+                    f"<b>Location:</b> {shop.get('district', 'Guntur')}, {shop.get('state', 'Andhra Pradesh')}",
+                    cell_style,
+                ),
+                Paragraph(
+                    f"<b>Farmer:</b> {farmer.get('farmer_name', 'Farmer')} ({farmer.get('mobile_number', '-')})<br/>"
+                    f"<b>Village / Dist:</b> {farmer.get('village', '-')}, {farmer.get('district', '-')}<br/>"
+                    f"<b>Crop & Area:</b> {farmer.get('crop', '-')} ({farmer.get('land_area', '-')} {farmer.get('land_unit', 'Acres')})<br/>"
+                    f"<b>Scan Ref:</b> {analysis_code} | {disease_label} ({severity_label})",
+                    cell_style,
+                ),
+            ],
+        ],
+        colWidths=[3.6 * inch, 3.6 * inch],
+    )
+    meta_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), LIGHT_GREEN),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
+                ("PADDING", (0, 0), (-1, -1), 7),
+            ]
+        )
+    )
+    elements.append(meta_table)
+    elements.append(Spacer(1, 10))
+
+    # 3. Cleanly Aligned Selected Products & Dosage Table
+    elements.append(Paragraph("Selected Fertilizers, Need Percentage & Quantities", section_style))
+
+    items = receipt_data.get("items") or []
+    rows = [
+        [
+            Paragraph("<font color='white'><b>#</b></font>", cell_center),
+            Paragraph("<font color='white'><b>Product Name &amp; NPK</b></font>", cell_style),
+            Paragraph("<font color='white'><b>Need %</b></font>", cell_center),
+            Paragraph("<font color='white'><b>Qty</b></font>", cell_center),
+            Paragraph("<font color='white'><b>Rate (INR)</b></font>", cell_right),
+            Paragraph("<font color='white'><b>Total (INR)</b></font>", cell_right),
+        ]
+    ]
+    subtotal = 0.0
+    for idx, item in enumerate(items, start=1):
+        name = str(item.get("name") or "Fertilizer")
+        npk = str(item.get("npk_ratio") or "").strip()
+        pct = int(float(item.get("pct") or 100))
+        qty = float(item.get("qty") or 1)
+        unit = str(item.get("unit") or "kg")
+        rate = float(item.get("price") or 0.0)
+        line_total = round(rate * qty, 2)
+        subtotal += line_total
+        qty_str = f"{qty:g} {unit}"
+        label_html = f"<b>{name}</b>" + (f"<br/><font size=7 color='#475569'>NPK: {npk}</font>" if npk and npk != "-" else "")
+        rows.append(
+            [
+                Paragraph(str(idx), cell_center),
+                Paragraph(label_html, cell_style),
+                Paragraph(f"<b>{pct}%</b>", cell_center),
+                Paragraph(qty_str, cell_center),
+                Paragraph(f"{rate:,.2f}", cell_right),
+                Paragraph(f"<b>{line_total:,.2f}</b>", cell_right),
+            ]
+        )
+
+    if not items:
+        rows.append(
+            [
+                Paragraph("-", cell_center),
+                Paragraph("No items selected", cell_style),
+                Paragraph("-", cell_center),
+                Paragraph("-", cell_center),
+                Paragraph("0.00", cell_right),
+                Paragraph("0.00", cell_right),
+            ]
+        )
+
+    item_table = Table(
+        rows,
+        colWidths=[0.42 * inch, 2.58 * inch, 0.85 * inch, 0.95 * inch, 1.15 * inch, 1.25 * inch],
+    )
+    table_styles = [
+        ("BACKGROUND", (0, 0), (-1, 0), DARK_GREEN),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREEN),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+    ]
+    for r_idx in range(1, len(rows)):
+        bg = LIGHT_GREEN if r_idx % 2 == 0 else colors.white
+        table_styles.append(("BACKGROUND", (0, r_idx), (-1, r_idx), bg))
+    item_table.setStyle(TableStyle(table_styles))
+    elements.append(item_table)
+    elements.append(Spacer(1, 8))
+
+    # 4. Aligned Totals Summary Table (Flush Right)
+    subtotal = round(subtotal, 2)
+    gst_amount = round(subtotal * 0.05, 2)
+    grand_total = round(subtotal + gst_amount, 2)
+
+    totals_table = Table(
+        [
+            ["", Paragraph("Subtotal (Selected Products):", cell_right), Paragraph(f"INR {subtotal:,.2f}", cell_right)],
+            ["", Paragraph("Estimated Agri GST (5%):", cell_right), Paragraph(f"INR {gst_amount:,.2f}", cell_right)],
+            ["", Paragraph("<b>Estimated Order Payable:</b>", cell_right), Paragraph(f"<b>INR {grand_total:,.2f}</b>", cell_right)],
+        ],
+        colWidths=[3.8 * inch, 2.15 * inch, 1.25 * inch],
+    )
+    totals_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (1, 2), (2, 2), LIGHT_GREEN),
+                ("BOX", (1, 0), (2, 2), 0.7, BORDER_GREEN),
+                ("INNERGRID", (1, 0), (2, 2), 0.4, BORDER_GREEN),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    elements.append(totals_table)
+    elements.append(Spacer(1, 14))
+
+    elements.append(
+        Paragraph(
+            "<i>This bill receipt summarizes the farmer's selected Need % and product quantities prepared for WhatsApp "
+            f"dispatch to +{shop.get('whatsapp_digits', '917013639099')}. Final tax invoice and batch allocation are issued "
+            "at shop billing.</i>",
+            small_muted,
+        )
+    )
+
+    doc.build(elements)
+    return buf.getvalue()

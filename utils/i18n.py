@@ -430,8 +430,13 @@ TRANSLATIONS = {
         "wa_helper_subtitle": "Order recommended fertilizers directly from your Fertilizer Shop Owner via WhatsApp",
         "wa_shop_owner_lbl": "Assigned Fertilizer Shop Owner",
         "wa_send_btn": "Order via Shop WhatsApp",
-        "wa_select_items_lbl": "Select Fertilizers & Quantity to Order",
+        "wa_select_items_lbl": "Select Fertilizers, Need % & Quantity",
         "wa_msg_lang_lbl": "Message Language",
+        "wa_download_receipt": "Download Bill Receipt (PDF)",
+        "wa_pct_col": "Need %",
+        "wa_qty_col": "Qty",
+        "wa_rate_total_col": "Amount",
+        "wa_overall_pct_lbl": "Need / Dose % Preset",
     },
     "te": {
         # Brand & Navigation
@@ -853,8 +858,13 @@ TRANSLATIONS = {
         "wa_helper_subtitle": "సిఫార్సు చేసిన ఎరువులను నేరుగా మీ ఎరువుల షాపు యజమానికి వాట్సాప్ ద్వారా ఆర్డర్ చేయండి",
         "wa_shop_owner_lbl": "ఎరువుల షాపు యజమాని",
         "wa_send_btn": "షాపు వాట్సాప్‌కు ఆర్డర్ పంపండి",
-        "wa_select_items_lbl": "ఆర్డర్ చేయవలసిన ఎరువులు & పరిమాణం",
+        "wa_select_items_lbl": "ఆర్డర్ చేయవలసిన ఎరువులు, అవసర % & పరిమాణం",
         "wa_msg_lang_lbl": "సందేశ భాష",
+        "wa_download_receipt": "బిల్లు రసీదు డౌన్‌లోడ్ (PDF)",
+        "wa_pct_col": "అవసర %",
+        "wa_qty_col": "పరిమాణం",
+        "wa_rate_total_col": "మొత్తం",
+        "wa_overall_pct_lbl": "డోస్ % ఎంపిక",
     },
     "hi": {
         # Brand & Navigation
@@ -1276,8 +1286,13 @@ TRANSLATIONS = {
         "wa_helper_subtitle": "अनुशंसित उर्वरक सीधे अपने उर्वरक दुकानदार को व्हाट्सएप पर ऑर्डर करें",
         "wa_shop_owner_lbl": "उर्वरक दुकान मालिक",
         "wa_send_btn": "दुकान व्हाट्सएप पर ऑर्डर भेजें",
-        "wa_select_items_lbl": "ऑर्डर करने के लिए उर्वरक और मात्रा चुनें",
+        "wa_select_items_lbl": "ऑर्डर के लिए उर्वरक, आवश्यकता % और मात्रा चुनें",
         "wa_msg_lang_lbl": "संदेश भाषा",
+        "wa_download_receipt": "बिल रसीद डाउनलोड करें (PDF)",
+        "wa_pct_col": "आवश्यक %",
+        "wa_qty_col": "मात्रा",
+        "wa_rate_total_col": "राशि",
+        "wa_overall_pct_lbl": "मात्रा % प्रीसेट",
     },
 }
 

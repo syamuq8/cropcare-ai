@@ -1317,9 +1317,33 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     assert "917013639099" in farmer_html
     assert "https://wa.me/917013639099" in farmer_html
     assert 'id="ccWaOrderBtn"' in farmer_html
+    assert 'id="ccWaOverallPctSelect"' in farmer_html
+    assert 'class="form-select form-select-sm cc-wa-item-pct text-center"' in farmer_html
+    assert 'class="form-control text-center cc-wa-item-qty"' in farmer_html
+    assert 'id="ccWaDownloadReceiptBtn"' in farmer_html
+    assert 'id="ccWaSubtotal"' in farmer_html
     assert 'id="ccWaPreviewBox"' in farmer_html
     assert 'id="ccAiFab"' in farmer_html
     assert 'id="ccAiDrawer"' in farmer_html
+
+    # 4B. Verify custom Need % + Quantity WhatsApp Order PDF Bill Receipt & Results quick receipt download
+    custom_receipt = client.post(
+        "/farmer/whatsapp-order/receipt",
+        data={
+            "farmer_id": "1",
+            "analysis_id": "1",
+            "shop_whatsapp": "917013639099",
+            "order_items_json": '[{"name": "Sulphate of Potash (SOP)", "npk_ratio": "0-0-50+17.5S", "pct": 75, "qty": 2, "unit": "kg", "price": 206}]',
+        },
+    )
+    assert custom_receipt.status_code == 200
+    assert custom_receipt.mimetype == "application/pdf"
+    assert custom_receipt.data[:4] == b"%PDF"
+
+    quick_receipt = client.get("/results/1/whatsapp-receipt")
+    assert quick_receipt.status_code == 200
+    assert quick_receipt.mimetype == "application/pdf"
+    assert quick_receipt.data[:4] == b"%PDF"
 
     # 5. AI & Telugu Voice Assistant JSON endpoints
     ai_te = client.post(

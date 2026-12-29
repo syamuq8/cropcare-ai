@@ -85,9 +85,9 @@
 
   <div class="row g-3 align-items-stretch">
     <div class="col-lg-7">
-      <div class="row g-2 mb-2">
+      <div class="row g-2 mb-3">
         {% if shop_contacts %}
-        <div class="col-md-7">
+        <div class="col-md-5">
           <label class="form-label small fw-semibold mb-1">{{ t('wa_shop_owner_lbl') }}</label>
           <select id="ccWaShopSelect" class="form-select form-select-sm">
             {% for sc in shop_contacts %}
@@ -101,62 +101,121 @@
           </select>
         </div>
         {% endif %}
-        <div class="col-md-5">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">{{ t('wa_overall_pct_lbl') }}</label>
+          <select id="ccWaOverallPctSelect" class="form-select form-select-sm">
+            <option value="100" selected>100% — Full Dose</option>
+            <option value="75">75% — Moderate Dose</option>
+            <option value="50">50% — Half Dose</option>
+            <option value="25">25% — Trial / Spot</option>
+          </select>
+        </div>
+        <div class="col-md-3">
           <label class="form-label small fw-semibold mb-1">{{ t('wa_msg_lang_lbl') }}</label>
           <select id="ccWaLangSelect" class="form-select form-select-sm">
-            <option value="te" {% if current_lang == 'te' %}selected{% endif %}>తెలుగు + English</option>
-            <option value="en" {% if current_lang != 'te' and current_lang != 'hi' %}selected{% endif %}>English Only</option>
-            <option value="hi" {% if current_lang == 'hi' %}selected{% endif %}>हिन्दी + English</option>
+            <option value="en" {% if current_lang != 'te' and current_lang != 'hi' %}selected{% endif %}>English</option>
+            <option value="te" {% if current_lang == 'te' %}selected{% endif %}>తెలుగు</option>
+            <option value="hi" {% if current_lang == 'hi' %}selected{% endif %}>हिन्दी</option>
           </select>
         </div>
       </div>
 
       <label class="form-label small fw-semibold mb-2">{{ t('wa_select_items_lbl') }}</label>
-      <div class="list-group mb-2" style="max-height: 220px; overflow-y: auto;">
-        {% for item in recommended_order_items %}
-        <label class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2">
-          <div class="d-flex align-items-center gap-2">
-            <input class="form-check-input cc-wa-item-cb mt-0" type="checkbox"
-                   value="{{ item.name }}"
-                   data-unit="{{ item.unit or 'kg' }}"
-                   data-price="{{ item.selling_price or 0 }}"
-                   {% if loop.index <= 3 %}checked{% endif %}>
-            <div>
-              <div class="fw-semibold small">{{ item.name }}</div>
-              <div class="text-muted" style="font-size: 0.74rem;">
-                NPK: <code>{{ item.npk_ratio or '-' }}</code> &bull; ₹{{ "%.0f"|format(item.selling_price or 0) }}/{{ item.unit or 'kg' }}
-                {% if item.suitability_pct %}&bull; <span class="text-success fw-semibold">{{ item.suitability_pct }}% Match</span>{% endif %}
-              </div>
-            </div>
-          </div>
-          <div class="input-group input-group-sm" style="width: 110px;">
-            <input type="number" class="form-control text-center cc-wa-item-qty" min="1" max="50" value="1" aria-label="Qty">
-            <span class="input-group-text" style="font-size: 0.72rem;">{{ item.unit or 'kg' }}</span>
-          </div>
-        </label>
-        {% else %}
-        <div class="p-3 text-muted small bg-white rounded border">
-          Upload a leaf photo first or select fertilizers from the shop catalog.
-        </div>
-        {% endfor %}
+      {% if recommended_order_items %}
+      <div class="table-responsive border rounded-3 bg-white mb-2" style="max-height: 270px; overflow-y: auto;">
+        <table class="table table-sm table-hover align-middle mb-0 cc-wa-table">
+          <thead>
+            <tr>
+              <th>{{ t('product') }}</th>
+              <th class="text-center" style="width: 96px;">{{ t('wa_pct_col') }}</th>
+              <th class="text-center" style="width: 120px;">{{ t('wa_qty_col') }}</th>
+              <th class="text-end" style="width: 92px;">{{ t('wa_rate_total_col') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in recommended_order_items %}
+            <tr class="cc-wa-item-row">
+              <td>
+                <div class="d-flex align-items-start gap-2">
+                  <input class="form-check-input cc-wa-item-cb mt-1" type="checkbox"
+                         value="{{ item.name }}"
+                         data-npk="{{ item.npk_ratio or '-' }}"
+                         data-unit="{{ item.unit or 'kg' }}"
+                         data-price="{{ item.selling_price or 0 }}"
+                         {% if loop.index <= 3 %}checked{% endif %}>
+                  <div>
+                    <div class="fw-semibold small text-dark">{{ item.name }}</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                      NPK: <code>{{ item.npk_ratio or '-' }}</code> &bull; ₹{{ "%.2f"|format(item.selling_price or 0) }}/{{ item.unit or 'kg' }}
+                      {% if item.suitability_pct %}&bull; <span class="text-success fw-semibold">{{ item.suitability_pct }}% Match</span>{% endif %}
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td class="text-center">
+                <select class="form-select form-select-sm cc-wa-item-pct text-center" aria-label="Need Percentage">
+                  <option value="100" selected>100%</option>
+                  <option value="75">75%</option>
+                  <option value="50">50%</option>
+                  <option value="25">25%</option>
+                </select>
+              </td>
+              <td>
+                <div class="input-group input-group-sm">
+                  <input type="number" step="0.5" min="0.5" max="100" value="1"
+                         class="form-control text-center cc-wa-item-qty" aria-label="Qty">
+                  <span class="input-group-text" style="font-size: 0.7rem;">{{ item.unit or 'kg' }}</span>
+                </div>
+              </td>
+              <td class="text-end fw-bold text-success small cc-wa-row-total">
+                ₹{{ "%.2f"|format(item.selling_price or 0) }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 bg-white rounded-3 border small">
+        <span class="fw-semibold text-success-emphasis"><i class="bi bi-receipt me-1"></i>{{ t('wa_bill_summary') }}</span>
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+          <span>Subtotal: <strong id="ccWaSubtotal">₹0.00</strong></span>
+          <span>GST (5%): <strong id="ccWaGst">₹0.00</strong></span>
+          <span class="text-success fs-6 fw-bold">Total: <span id="ccWaGrandTotal">₹0.00</span></span>
+        </div>
+      </div>
+      {% else %}
+      <div class="p-3 text-muted small bg-white rounded border">
+        Upload a leaf photo first or select fertilizers from the shop catalog.
+      </div>
+      {% endif %}
     </div>
 
     <div class="col-lg-5 d-flex flex-column justify-content-between">
       <div>
         <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="small fw-semibold text-success-emphasis">WhatsApp Message Preview</span>
+          <span class="small fw-semibold text-success-emphasis"><i class="bi bi-file-text me-1"></i>WhatsApp Order Receipt Preview</span>
           {% if latest_analysis %}
           <span class="badge bg-success-subtle text-success-emphasis">{{ latest_analysis.analysis_code }}</span>
           {% endif %}
         </div>
-        <div id="ccWaPreviewBox" class="cc-wa-preview-box mb-3"></div>
+        <div id="ccWaPreviewBox" class="cc-wa-preview-receipt mb-3"></div>
       </div>
       <div class="d-grid gap-2">
         <a id="ccWaOrderBtn" href="{{ default_wa_url or '#' }}" target="_blank" rel="noopener noreferrer"
            class="btn btn-whatsapp py-2">
           <i class="bi bi-whatsapp me-2"></i>{{ t('wa_send_btn') }}
         </a>
+        <form id="ccWaReceiptForm" method="POST" action="{{ url_for('download_whatsapp_order_receipt') }}" class="m-0">
+          <input type="hidden" name="order_items_json" id="ccWaReceiptItemsJson" value="[]">
+          <input type="hidden" name="shop_whatsapp" id="ccWaReceiptShopWa" value="{{ shop_contact.whatsapp_digits if shop_contact else '' }}">
+          <input type="hidden" name="shop_name" id="ccWaReceiptShopName" value="{{ shop_contact.shop_name if shop_contact else '' }}">
+          <input type="hidden" name="owner_name" id="ccWaReceiptOwnerName" value="{{ shop_contact.owner_name if shop_contact else '' }}">
+          <input type="hidden" name="analysis_id" value="{{ latest_analysis.id if latest_analysis else '' }}">
+          <input type="hidden" name="farmer_id" value="{{ farmer.id if farmer else '' }}">
+          <button type="submit" id="ccWaDownloadReceiptBtn" class="btn btn-agri btn-sm w-100 py-2">
+            <i class="bi bi-file-earmark-arrow-down-fill me-2"></i>{{ t('wa_download_receipt') }}
+          </button>
+        </form>
         <button type="button" class="btn btn-outline-success btn-sm cc-open-ai-voice" data-cc-voice-lang="te">
           <i class="bi bi-soundwave me-1"></i>{{ t('voice_ai_fab') }} — తెలుగులో అడగండి
         </button>
@@ -267,8 +326,17 @@
   (function () {
     const shopSelect = document.getElementById("ccWaShopSelect");
     const langSelect = document.getElementById("ccWaLangSelect");
+    const overallPctSelect = document.getElementById("ccWaOverallPctSelect");
     const previewBox = document.getElementById("ccWaPreviewBox");
     const orderBtn = document.getElementById("ccWaOrderBtn");
+    const subtotalEl = document.getElementById("ccWaSubtotal");
+    const gstEl = document.getElementById("ccWaGst");
+    const grandTotalEl = document.getElementById("ccWaGrandTotal");
+    const itemsJsonInput = document.getElementById("ccWaReceiptItemsJson");
+    const shopWaInput = document.getElementById("ccWaReceiptShopWa");
+    const shopNameInput = document.getElementById("ccWaReceiptShopName");
+    const ownerNameInput = document.getElementById("ccWaReceiptOwnerName");
+
     const farmerMeta = {
       name: {{ (farmer.farmer_name or '') | tojson }},
       mobile: {{ (farmer.mobile_number or '') | tojson }},
@@ -282,56 +350,105 @@
       severity: {{ (latest_analysis.severity_category ~ ' (' ~ latest_analysis.severity_percentage ~ '%)' if latest_analysis else '') | tojson }}
     };
     const defaultDigits = {{ (shop_contact.whatsapp_digits if shop_contact else '') | tojson }};
-    const defaultShopName = {{ (shop_contact.shop_name if shop_contact else 'CropCare Partner Shop') | tojson }};
+    const defaultShopName = {{ (shop_contact.shop_name if shop_contact else 'GreenLeaf Agro Kendra') | tojson }};
+    const defaultOwnerName = {{ (shop_contact.owner_name if shop_contact else 'Suresh Patel') | tojson }};
+
+    function formatInr(val) {
+      return `₹${Number(val || 0).toFixed(2)}`;
+    }
 
     function rebuildWhatsAppOrder() {
       if (!previewBox || !orderBtn) return;
       const digits = shopSelect ? shopSelect.value : defaultDigits;
       const selectedOpt = shopSelect ? shopSelect.options[shopSelect.selectedIndex] : null;
       const shopName = selectedOpt ? (selectedOpt.getAttribute("data-shop-name") || defaultShopName) : defaultShopName;
+      const ownerName = selectedOpt ? (selectedOpt.getAttribute("data-owner-name") || defaultOwnerName) : defaultOwnerName;
       const lang = langSelect ? langSelect.value : "en";
 
-      const items = [];
-      let totalEst = 0;
-      document.querySelectorAll(".cc-wa-item-cb").forEach((cb) => {
+      const selectedItems = [];
+      let subtotal = 0;
+
+      document.querySelectorAll(".cc-wa-item-row").forEach((row) => {
+        const cb = row.querySelector(".cc-wa-item-cb");
+        const qtyInput = row.querySelector(".cc-wa-item-qty");
+        const pctSelect = row.querySelector(".cc-wa-item-pct");
+        const rowTotalEl = row.querySelector(".cc-wa-row-total");
+        if (!cb) return;
+
+        const qty = qtyInput ? Math.max(0.5, parseFloat(qtyInput.value || "1")) : 1;
+        const pct = pctSelect ? parseInt(pctSelect.value || "100", 10) : 100;
+        const unit = cb.getAttribute("data-unit") || "kg";
+        const npk = cb.getAttribute("data-npk") || "-";
+        const price = parseFloat(cb.getAttribute("data-price") || "0");
+        const lineTotal = price * qty;
+
+        if (rowTotalEl) {
+          rowTotalEl.textContent = cb.checked ? formatInr(lineTotal) : "—";
+        }
+        row.classList.toggle("table-success", cb.checked);
+
         if (cb.checked) {
-          const row = cb.closest(".list-group-item");
-          const qtyInput = row ? row.querySelector(".cc-wa-item-qty") : null;
-          const qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || "1", 10)) : 1;
-          const unit = cb.getAttribute("data-unit") || "kg";
-          const price = parseFloat(cb.getAttribute("data-price") || "0");
-          totalEst += price * qty;
-          items.push(`- ${cb.value} x ${qty} ${unit} (Rs.${Math.round(price * qty)})`);
+          subtotal += lineTotal;
+          selectedItems.push({
+            name: cb.value,
+            npk_ratio: npk,
+            pct: pct,
+            qty: qty,
+            unit: unit,
+            price: price,
+            line_total: lineTotal,
+          });
         }
       });
 
-      const lines = [];
-      if (lang === "te") {
-        lines.push(`నమస్తే ${shopName} గారు, CropCare AI ద్వారా ఎరువుల ఆర్డర్:`);
-        lines.push(`రైతు: ${farmerMeta.name} (${farmerMeta.mobile})`);
-        lines.push(`గ్రామం/జిల్లా: ${farmerMeta.village}, ${farmerMeta.district}`);
-        lines.push(`పంట: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
-      } else if (lang === "hi") {
-        lines.push(`नमस्ते ${shopName}, CropCare AI से उर्वरक ऑर्डर:`);
-        lines.push(`किसान: ${farmerMeta.name} (${farmerMeta.mobile})`);
-        lines.push(`गाँव/जिला: ${farmerMeta.village}, ${farmerMeta.district}`);
-        lines.push(`फसल: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
-      } else {
-        lines.push(`Hello ${shopName}, Fertilizer Order via CropCare AI:`);
-        lines.push(`Farmer: ${farmerMeta.name} (${farmerMeta.mobile})`);
-        lines.push(`Village/District: ${farmerMeta.village}, ${farmerMeta.district}`);
-        lines.push(`Crop & Area: ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`);
-      }
+      const gst = subtotal * 0.05;
+      const grandTotal = subtotal + gst;
+
+      if (subtotalEl) subtotalEl.textContent = formatInr(subtotal);
+      if (gstEl) gstEl.textContent = formatInr(gst);
+      if (grandTotalEl) grandTotalEl.textContent = formatInr(grandTotal);
+
+      if (itemsJsonInput) itemsJsonInput.value = JSON.stringify(selectedItems);
+      if (shopWaInput) shopWaInput.value = digits || "";
+      if (shopNameInput) shopNameInput.value = shopName;
+      if (ownerNameInput) ownerNameInput.value = ownerName;
+
+      const lines = [
+        "================================",
+        lang === "te"
+          ? "CROPCARE AI - ఎరువుల ఆర్డర్ బిల్లు"
+          : (lang === "hi" ? "CROPCARE AI - उर्वरक ऑर्डर बिल" : "CROPCARE AI - FERTILIZER ORDER BILL"),
+        "================================",
+        `Shop      : ${shopName} (+${digits})`,
+        `Owner     : ${ownerName}`,
+        `Farmer    : ${farmerMeta.name} (${farmerMeta.mobile})`,
+        `Village   : ${farmerMeta.village}, ${farmerMeta.district}`,
+        `Crop/Area : ${farmerMeta.crop} (${farmerMeta.landArea} ${farmerMeta.landUnit})`,
+      ];
 
       if (farmerMeta.analysisCode) {
-        lines.push(`Scan Report: ${farmerMeta.analysisCode} | ${farmerMeta.disease} | ${farmerMeta.severity}`);
+        lines.push(`Scan Ref  : ${farmerMeta.analysisCode} | ${farmerMeta.disease} | ${farmerMeta.severity}`);
       }
-      if (items.length) {
-        lines.push(lang === "te" ? "అవసరమైన ఎరువులు:" : "Fertilizers Requested:");
-        items.forEach((it) => lines.push(it));
-        lines.push(`Estimated Total: Rs.${Math.round(totalEst)}`);
+      lines.push("--------------------------------");
+
+      if (selectedItems.length) {
+        selectedItems.forEach((it, idx) => {
+          lines.push(`${idx + 1}. ${it.name}`);
+          lines.push(`   Need: ${it.pct}% | Qty: ${it.qty} ${it.unit} x Rs.${it.price.toFixed(2)} = Rs.${it.line_total.toFixed(2)}`);
+        });
+        lines.push("--------------------------------");
+        lines.push(`Subtotal   : Rs.${subtotal.toFixed(2)}`);
+        lines.push(`GST (5%)   : Rs.${gst.toFixed(2)}`);
+        lines.push(`Grand Total: Rs.${grandTotal.toFixed(2)}`);
+      } else {
+        lines.push("(No fertilizer products selected)");
       }
-      lines.push(lang === "te" ? "దయచేసి స్టాక్ మరియు డెలివరీ సమయం తెలపండి." : "Please confirm stock availability and pickup/delivery time.");
+      lines.push("================================");
+      lines.push(
+        lang === "te"
+          ? "దయచేసి స్టాక్ మరియు డెలివరీ సమయం నిర్ధారించండి."
+          : "Please confirm stock availability & delivery time."
+      );
 
       const msgText = lines.join("\n");
       previewBox.textContent = msgText;
@@ -340,9 +457,19 @@
       }
     }
 
+    if (overallPctSelect) {
+      overallPctSelect.addEventListener("change", () => {
+        const val = overallPctSelect.value;
+        document.querySelectorAll(".cc-wa-item-pct").forEach((sel) => {
+          sel.value = val;
+        });
+        rebuildWhatsAppOrder();
+      });
+    }
+
     if (shopSelect) shopSelect.addEventListener("change", rebuildWhatsAppOrder);
     if (langSelect) langSelect.addEventListener("change", rebuildWhatsAppOrder);
-    document.querySelectorAll(".cc-wa-item-cb, .cc-wa-item-qty").forEach((el) => {
+    document.querySelectorAll(".cc-wa-item-cb, .cc-wa-item-qty, .cc-wa-item-pct").forEach((el) => {
       el.addEventListener("change", rebuildWhatsAppOrder);
       el.addEventListener("input", rebuildWhatsAppOrder);
     });

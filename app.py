@@ -81,7 +81,7 @@ from disease_detection.predict import get_model_status, predict_plant_disease
 from disease_detection.preprocessing import preprocess_leaf_image
 from fertilizer_recommendation.recommendation import generate_recommendation
 from fertilizer_recommendation.scraper import refresh_scraped_fertilizers
-from reports.pdf_generator import generate_analysis_pdf
+from reports.pdf_generator import generate_analysis_pdf, generate_whatsapp_order_receipt_pdf
 from severity_detection.severity import analyze_disease_severity
 from pest_detection import detect_pests_in_image, get_pest_catalog_list
 from ai_assistant import answer_agronomy_query, build_report_voice_summary, build_whatsapp_order_url
@@ -1488,6 +1488,173 @@ def create_app(test_config=None):
                 "voice_text": voice_text,
                 "whatsapp_order_url": wa_url,
             }
+        )
+
+    @app.route("/farmer/whatsapp-order/receipt", methods=["POST"])
+    @login_required
+    def download_whatsapp_order_receipt():
+        import json as _json
+        from datetime import datetime as _dt
+
+        db_path = app.config.get("DATABASE_PATH")
+        payload = request.get_json(silent=True) or {}
+        if not payload:
+            raw_items = request.form.get("order_items_json") or "[]"
+            try:
+                parsed_items = _json.loads(raw_items)
+            except Exception:
+                parsed_items = []
+            payload = {
+                "items": parsed_items,
+                "analysis_id": request.form.get("analysis_id"),
+                "farmer_id": request.form.get("farmer_id"),
+                "shop_whatsapp": request.form.get("shop_whatsapp"),
+                "shop_name": request.form.get("shop_name"),
+                "owner_name": request.form.get("owner_name"),
+            }
+
+        farmer = None
+        if session.get("role") == "farmer":
+            farmer = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+        if not farmer and payload.get("farmer_id"):
+            try:
+                farmer = get_farmer_by_id(int(payload["farmer_id"]), db_path=db_path)
+            except (TypeError, ValueError):
+                pass
+        if not farmer:
+            farmers = list_farmers(db_path=db_path)
+            farmer = farmers[0] if farmers else {}
+
+        analysis = None
+        if payload.get("analysis_id"):
+            try:
+                cand = get_analysis_by_id(int(payload["analysis_id"]), db_path=db_path)
+                if cand and (session.get("role") != "farmer" or cand["farmer_id"] == farmer.get("id")):
+                    analysis = cand
+            except (TypeError, ValueError):
+                pass
+
+        shop_contact = dict(get_shop_contact_for_farmer(farmer=farmer, db_path=db_path) or {})
+        if payload.get("shop_whatsapp"):
+            digits = "".join(ch for ch in str(payload["shop_whatsapp"]) if ch.isdigit())
+            if len(digits) == 10:
+                digits = f"91{digits}"
+            if digits:
+                shop_contact["whatsapp_digits"] = digits
+        if payload.get("shop_name"):
+            shop_contact["shop_name"] = str(payload["shop_name"])
+        if payload.get("owner_name"):
+            shop_contact["owner_name"] = str(payload["owner_name"])
+
+        clean_items = []
+        for raw_it in payload.get("items") or []:
+            if not isinstance(raw_it, dict) or not raw_it.get("name"):
+                continue
+            try:
+                qty = max(0.5, float(raw_it.get("qty") or 1))
+                pct = max(10, min(200, int(float(raw_it.get("pct") or 100))))
+                price = max(0.0, float(raw_it.get("price") or 0))
+            except (TypeError, ValueError):
+                continue
+            clean_items.append(
+                {
+                    "name": str(raw_it["name"]),
+                    "npk_ratio": str(raw_it.get("npk_ratio") or "-"),
+                    "pct": pct,
+                    "qty": qty,
+                    "unit": str(raw_it.get("unit") or "kg"),
+                    "price": price,
+                }
+            )
+
+        if not clean_items and analysis:
+            prods = (
+                ((analysis.get("recommendation") or {}).get("nutrient_management") or {}).get("recommended_products")
+                or []
+            )[:3]
+            for p in prods:
+                clean_items.append(
+                    {
+                        "name": p.get("name"),
+                        "npk_ratio": p.get("npk_ratio", "-"),
+                        "pct": 100,
+                        "qty": 1,
+                        "unit": p.get("unit", "kg"),
+                        "price": float(p.get("selling_price") or 0),
+                    }
+                )
+
+        order_no = f"WA-ORD-{_dt.now().strftime('%Y%m%d%H%M%S')}"
+        pdf_bytes = generate_whatsapp_order_receipt_pdf(
+            {
+                "order_no": order_no,
+                "shop": shop_contact,
+                "farmer": farmer,
+                "analysis_code": (analysis or {}).get("analysis_code") or "Direct Shop Order",
+                "disease": ((analysis or {}).get("recommendation") or {}).get("disease") or (analysis or {}).get("predicted_disease") or "-",
+                "severity": (
+                    f"{analysis.get('severity_category')} ({analysis.get('severity_percentage')}%)"
+                    if analysis
+                    else "-"
+                ),
+                "items": clean_items,
+            }
+        )
+        return send_file(
+            io.BytesIO(pdf_bytes),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{order_no}_Receipt.pdf",
+        )
+
+    @app.route("/results/<int:analysis_id>/whatsapp-receipt")
+    @login_required
+    def quick_results_whatsapp_receipt(analysis_id):
+        from datetime import datetime as _dt
+
+        db_path = app.config.get("DATABASE_PATH")
+        analysis = get_analysis_by_id(analysis_id, db_path=db_path)
+        if not analysis:
+            abort(404)
+        farmer = get_farmer_by_id(analysis["farmer_id"], db_path=db_path)
+        if session.get("role") == "farmer":
+            logged = get_farmer_by_user_id(session.get("user_id"), db_path=db_path)
+            if logged and analysis["farmer_id"] != logged["id"]:
+                abort(403)
+        shop_contact = get_shop_contact_for_farmer(farmer=farmer, db_path=db_path)
+        prods = (
+            ((analysis.get("recommendation") or {}).get("nutrient_management") or {}).get("recommended_products")
+            or []
+        )[:4]
+        items = [
+            {
+                "name": p.get("name"),
+                "npk_ratio": p.get("npk_ratio", "-"),
+                "pct": 100,
+                "qty": 1,
+                "unit": p.get("unit", "kg"),
+                "price": float(p.get("selling_price") or 0),
+            }
+            for p in prods
+            if p.get("name")
+        ]
+        order_no = f"WA-{analysis['analysis_code']}"
+        pdf_bytes = generate_whatsapp_order_receipt_pdf(
+            {
+                "order_no": order_no,
+                "shop": shop_contact,
+                "farmer": farmer,
+                "analysis_code": analysis.get("analysis_code"),
+                "disease": (analysis.get("recommendation") or {}).get("disease") or analysis.get("predicted_disease") or "-",
+                "severity": f"{analysis.get('severity_category')} ({analysis.get('severity_percentage')}%)",
+                "items": items,
+            }
+        )
+        return send_file(
+            io.BytesIO(pdf_bytes),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{order_no}_Order_Receipt.pdf",
         )
 
     return app

@@ -24,6 +24,7 @@ def build_whatsapp_order_url(
     text = (message or "").strip()
     if not text:
         shop_name = (shop_contact or {}).get("shop_name") or "GreenLeaf Agro Kendra"
+        owner_name = (shop_contact or {}).get("owner_name") or "Suresh Patel"
         farmer_name = (farmer or {}).get("farmer_name") or (analysis or {}).get("farmer_name") or "Farmer"
         mobile = (farmer or {}).get("mobile_number") or (analysis or {}).get("mobile_number") or ""
         village = (farmer or {}).get("village") or (analysis or {}).get("village") or ""
@@ -36,38 +37,56 @@ def build_whatsapp_order_url(
                 ((analysis.get("recommendation") or {}).get("nutrient_management") or {}).get("recommended_products")
                 or []
             )[:3]
-        prod_lines = [
-            f"- {p.get('name')} (Rs.{round(float(p.get('selling_price') or 0))}/{p.get('unit', 'kg')})"
-            for p in (prods or [])
-            if p.get("name")
-        ]
 
-        if lang == "te":
-            lines = [
-                f"నమస్తే {shop_name} గారు, CropCare AI ఎరువుల ఆర్డర్:",
-                f"రైతు: {farmer_name} ({mobile})",
-                f"గ్రామం/పంట: {village}, {district} | {crop}",
-            ]
-        elif lang == "hi":
-            lines = [
-                f"नमस्ते {shop_name}, CropCare AI उर्वरक ऑर्डर:",
-                f"किसान: {farmer_name} ({mobile})",
-                f"गाँव/फसल: {village}, {district} | {crop}",
-            ]
-        else:
-            lines = [
-                f"Hello {shop_name}, Fertilizer Order via CropCare AI:",
-                f"Farmer: {farmer_name} ({mobile})",
-                f"Village/Crop: {village}, {district} | {crop}",
-            ]
+        subtotal = 0.0
+        item_lines = []
+        for idx, p in enumerate(prods or [], start=1):
+            if not p.get("name"):
+                continue
+            rate = float(p.get("selling_price") or 0.0)
+            qty = float(p.get("qty") or 1.0)
+            pct = int(float(p.get("pct") or 100))
+            unit = p.get("unit") or "kg"
+            line_total = rate * qty
+            subtotal += line_total
+            item_lines.append(f"{idx}. {p.get('name')}")
+            item_lines.append(f"   Need: {pct}% | Qty: {qty:g} {unit} x Rs.{rate:.2f} = Rs.{line_total:.2f}")
+
+        header_title = (
+            "CROPCARE AI - ఎరువుల ఆర్డర్ బిల్లు"
+            if lang == "te"
+            else ("CROPCARE AI - उर्वरक ऑर्डर बिल" if lang == "hi" else "CROPCARE AI - FERTILIZER ORDER BILL")
+        )
+        lines = [
+            "================================",
+            header_title,
+            "================================",
+            f"Shop      : {shop_name} (+{digits})",
+            f"Owner     : {owner_name}",
+            f"Farmer    : {farmer_name} ({mobile})",
+            f"Village   : {village}, {district}",
+            f"Crop      : {crop}",
+        ]
         if analysis:
             dis = (analysis.get("recommendation") or {}).get("disease") or analysis.get("predicted_disease") or "Leaf Scan"
             lines.append(
-                f"Report: {analysis.get('analysis_code', '')} | {dis} | {analysis.get('severity_category', '')} ({analysis.get('severity_percentage', 0)}%)"
+                f"Scan Ref  : {analysis.get('analysis_code', '')} | {dis} | {analysis.get('severity_category', '')} ({analysis.get('severity_percentage', 0)}%)"
             )
-        if prod_lines:
-            lines.append("Items:" if lang == "en" else ("ఎరువులు:" if lang == "te" else "उर्वरक:"))
-            lines.extend(prod_lines)
+        lines.append("--------------------------------")
+        if item_lines:
+            lines.extend(item_lines)
+            gst = subtotal * 0.05
+            grand = subtotal + gst
+            lines.append("--------------------------------")
+            lines.append(f"Subtotal   : Rs.{subtotal:.2f}")
+            lines.append(f"GST (5%)   : Rs.{gst:.2f}")
+            lines.append(f"Grand Total: Rs.{grand:.2f}")
+        lines.append("================================")
+        lines.append(
+            "దయచేసి స్టాక్ మరియు డెలివరీ సమయం నిర్ధారించండి."
+            if lang == "te"
+            else "Please confirm stock availability & delivery time."
+        )
         text = "\n".join(lines)
 
     return f"https://wa.me/{digits}?text={quote_plus(text)}"
