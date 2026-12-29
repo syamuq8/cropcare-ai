@@ -1411,4 +1411,22 @@ def test_ann_pathology_quality_telugu_voice_ai_and_farmer_whatsapp_helper(test_e
     assert pdf_resp.status_code == 200
     assert pdf_resp.data[:4] == b"%PDF"
 
+    # 7. Verify PostgreSQL SQL translator escapes literal '%' (e.g. LIKE '/static/%') cleanly when params present
+    from database.db import _translate_sql_for_pg
+
+    pg_sql, _ = _translate_sql_for_pg(
+        "UPDATE fertilizers SET image_url = ? WHERE LOWER(name) = LOWER(?) AND image_url LIKE '/static/%'",
+        escape_percent=True,
+    )
+    assert pg_sql.count("%s") == 2
+    assert "'/static/%%'" in pg_sql
+
+    # Verify /fertilizers/scrape-refresh endpoint runs cleanly without tuple index error
+    client.get("/logout", follow_redirects=True)
+    client.post("/login", data={"identifier": "shop_owner", "password": "Shop@123"})
+    scrape_resp = client.post("/fertilizers/scrape-refresh", follow_redirects=True)
+    assert scrape_resp.status_code == 200
+    assert b"tuple index out of range" not in scrape_resp.data
+    assert b"fertilizer prices &amp; images" in scrape_resp.data or b"marketplace fertilizer prices" in scrape_resp.data
+
 

@@ -492,7 +492,7 @@ class CompatRow(dict):
         return super().__getitem__(key)
 
 
-def _translate_sql_for_pg(sql):
+def _translate_sql_for_pg(sql, escape_percent=False):
     """Convert SQLite-flavored SQL (?, LIKE, INSERT OR IGNORE) into PostgreSQL syntax."""
     out = []
     in_single = False
@@ -508,6 +508,8 @@ def _translate_sql_for_pg(sql):
             in_single = not in_single
         elif ch == "?" and not in_single:
             out.append("%s")
+        elif ch == "%" and escape_percent:
+            out.append("%%")
         else:
             out.append(ch)
         i += 1
@@ -546,7 +548,7 @@ class PgCompatCursor:
         self.lastrowid = None
 
     def execute(self, sql, params=None):
-        pg_sql, wants_returning = _translate_sql_for_pg(sql)
+        pg_sql, wants_returning = _translate_sql_for_pg(sql, escape_percent=(params is not None))
         self._cur.execute(pg_sql, tuple(params) if params is not None else None)
         if wants_returning:
             row = self._cur.fetchone()
